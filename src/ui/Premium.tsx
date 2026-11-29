@@ -548,7 +548,12 @@ export function Premium({
     const r = await onTake!(o, buyer).catch(() => null);
     setBusy(false);
     close();
-    if (!r) return setDone({ title: '결제를 마치지 못했어요.', text: '잠시 뒤 다시 해 주세요.' });
+    if (!r) {
+      track('pay_fail', { item: id, offer: offerName(o), amount: o.cost }, false);
+      return setDone({ title: '결제를 마치지 못했어요.', text: '잠시 뒤 다시 해 주세요.' });
+    }
+    // 결제창을 닫았거나 결제가 안 된 경우를 따로 센다 (이미 산 것·금액 바뀜은 세지 않는다)
+    if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail')) track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost }, false);
     if (r.ok) {
       track('paid', { item: id, offer: offerName(o), amount: o.cost }, false);
       showPurchaseCode(r.code, undefined, r.gift);

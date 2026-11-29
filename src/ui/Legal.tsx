@@ -3,7 +3,7 @@
  * 실제로 하는 일과 똑같이 적는다. 하는 일이 바뀌면(예: 결제를 열 때) 여기부터 고치고 POLICY_VERSIONS에 새 시행일을 더한다.
  */
 import { useState, type ReactNode } from 'react';
-import { BUSINESS, POLICY_DATE, POLICY_VERSIONS } from '../config/business.ts';
+import { BUSINESS, POLICY_DATE, POLICY_VERSIONS, PRIVACY_DATE } from '../config/business.ts';
 import { BETA_FREE, PRICES } from '../config/plans.ts';
 import { clearAllLocal, deviceIdForRequest, STORAGE } from '../lib/storageKeys.ts';
 
@@ -414,7 +414,8 @@ export function Legal({ doc }: { doc: LegalDoc }) {
         ))}
       </nav>
       <h1 className="mt-6 text-display text-ink">{LEGAL_TITLE[doc]}</h1>
-      <p className="mt-2 text-label text-sub">시행일 {POLICY_DATE}</p>
+      {/* 요금 안내에는 시행일을 두지 않는다 (지금 팔고 있는 값이다). 개인정보처리방침은 그 문서의 시행일을 따로 쓴다 */}
+      {doc !== 'pricing' && <p className="mt-2 text-label text-sub">시행일 {doc === 'privacy' ? PRIVACY_DATE : POLICY_DATE}</p>}
       {doc === 'terms' ? <Terms /> : doc === 'privacy' ? <Privacy /> : doc === 'refund' ? <Refund /> : <Pricing />}
     </article>
   );

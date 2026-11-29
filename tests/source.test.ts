@@ -13,6 +13,15 @@ describe('들어온 경로', () => {
     expect(JSON.stringify(readSource('', 'Mozilla/5.0', 'https://search.naver.com/search.naver?query=%EB%82%B4+%EC%9D%B4%EB%A6%84', 'mgsaju.io.kr'))).toBe('{"ref":"search.naver.com"}');
   });
 
+  it('광고 주소의 캠페인·소재도 읽고, 메타가 붙이는 fbclid는 무시한다', () => {
+    expect(readSource('?utm_source=meta&utm_medium=paid&utm_campaign=newyear27&utm_content=a_tti&fbclid=IwAR0abcDEF', 'Mozilla/5.0', '', 'mgsaju.io.kr')).toEqual({
+      src: 'meta',
+      medium: 'paid',
+      camp: 'newyear27',
+      content: 'a_tti',
+    });
+  });
+
   it('이상한 꼬리표와 우리 사이트 안에서의 이동은 남기지 않는다', () => {
     expect(readSource('?utm_source=<script>&utm_medium=' + 'a'.repeat(40), 'Mozilla/5.0', 'https://mgsaju.io.kr/time/', 'mgsaju.io.kr')).toEqual({});
     expect(readSource('?n=김명경&y=1995', 'Mozilla/5.0', 'not a url', 'mgsaju.io.kr')).toEqual({});

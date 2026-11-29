@@ -27,8 +27,8 @@ export const BUSINESS = {
 };
 
 /** 약관을 고치면 새 시행일을 위에 더하고, 예전 것은 아래에 그대로 남긴다 (예전 판을 볼 수 있어야 한다) */
-export const POLICY_VERSIONS = [
-  { date: '2026년 12월 1일', note: '사이트에 들어온 경로(주소 꼬리표·앱 안 브라우저 종류·넘어온 사이트의 도메인)를 이용 단계와 함께 남김' },
+export const POLICY_VERSIONS: { date: string; note: string; /** 개인정보처리방침만 바뀐 판 — 약관·환불·요금 안내의 시행일에는 쓰지 않는다 */ only?: 'privacy' }[] = [
+  { date: '2026년 12월 1일', only: 'privacy', note: '사이트에 들어온 경로(주소 꼬리표·앱 안 브라우저 종류·넘어온 사이트의 도메인)를 이용 단계와 함께 남김' },
   { date: '2026년 11월 19일', note: '결제를 열며 맡기는 업체(코리아포트원·KG이니시스·Supabase)를 표에 더함' },
   { date: '2026년 11월 8일', note: '결제할 때 결제대행사가 필수로 받는 이름·휴대폰 번호·이메일을 미리 적음' },
   { date: '2026년 11월 5일', note: '결제를 열 때 처리할 항목(사주 구분값·결제 번호)과 맡길 업체를 미리 적음' },
@@ -36,4 +36,7 @@ export const POLICY_VERSIONS = [
   { date: '2026년 10월 26일', note: '요금 안내 페이지와 리포트 이용 기간(결제일부터 1년)을 더함' },
   { date: '2026년 10월 15일', note: '처음 만듦' },
 ];
-export const POLICY_DATE = POLICY_VERSIONS[0].date;
+/** 개인정보처리방침의 시행일 */
+export const PRIVACY_DATE = POLICY_VERSIONS[0].date;
+/** 약관·환불 안내·요금 안내의 시행일 — 개인정보처리방침만 바뀐 판은 건너뛴다 (요금표 옆에 앞날의 날짜가 보이면 '아직 안 파나?'로 읽힌다) */
+export const POLICY_DATE = POLICY_VERSIONS.find((v) => !v.only)!.date;

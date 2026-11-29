@@ -34,6 +34,9 @@ var META = [
   ['ref', '넘어온곳'],
   // 사이트에서 보낼 때의 시각 (저장에 실패해 나중에 다시 보낸 기록도 언제 일어난 일인지 알 수 있게)
   ['at', '원래시각'],
+  // 주소 꼬리표의 utm_campaign · utm_content (어느 글·어느 광고 소재에서 왔는지)
+  ['camp', '캠페인'],
+  ['content', '소재'],
 ];
 
 var TABLES = {
@@ -66,7 +69,7 @@ var FEATURES = ['monthly', 'compat', 'daeun_detail', 'pdf', 'expert', 'career_de
 var COMPARES = ['much_better', 'better', 'same', 'worse', 'never'];
 var TOPICS = ['wrong', 'bug', 'idea', 'other'];
 // 단계별 측정: 접속 → 결과 봄 → 고민 펼침 → (궁합 결과) → 상세·가격 화면 봄 → 결제 버튼 → 결제 완료
-var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
+var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid', 'pay_cancel', 'pay_fail'];
 
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

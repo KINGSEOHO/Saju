@@ -1,8 +1,9 @@
 /**
  * 들어온 경로 — 방문자가 어디서 왔는지(공유한 카드, 쓰레드 프로필, 검색 등)를 단계별 측정(lib/funnel.ts)에 함께 남긴다.
- * 외부 분석 도구는 쓰지 않는다. 남기는 것은 네 가지뿐이고 누구인지는 알 수 없다:
+ * 외부 분석 도구는 쓰지 않는다. 남기는 것은 아래뿐이고 누구인지는 알 수 없다:
  *   src    주소 꼬리표의 utm_source (예: kakao · threads · copy)
  *   medium 주소 꼬리표의 utm_medium (예: share · bio)
+ *   camp·content 주소 꼬리표의 utm_campaign · utm_content (어느 글·어느 광고 소재인지)
  *   app    앱 안 브라우저 종류 (카카오톡·인스타그램 등, lib/inapp.ts)
  *   ref    넘어온 사이트의 도메인만 (주소 전체나 검색어는 남기지 않는다)
  * 한 번 방문(탭)에 처음 들어온 값 하나만 기억한다(sessionStorage). 생년월일이 든 결과 주소(#/r?…)는 읽지 않는다.
@@ -17,6 +18,8 @@ export const SOURCE_FROM = Date.UTC(2026, 10, 30, 15);
 export interface Source {
   src?: string;
   medium?: string;
+  camp?: string;
+  content?: string;
   app?: string;
   ref?: string;
 }
@@ -31,6 +34,10 @@ export function readSource(search: string, ua: string, referrer: string, host: s
   const medium = word(q.get('utm_medium'));
   if (src) out.src = src;
   if (medium) out.medium = medium;
+  const camp = word(q.get('utm_campaign'));
+  const content = word(q.get('utm_content'));
+  if (camp) out.camp = camp;
+  if (content) out.content = content;
   const app = inApp(ua);
   if (app) out.app = app;
   try {

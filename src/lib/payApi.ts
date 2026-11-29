@@ -170,7 +170,7 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     if (!prep.ok) return { ok: false, reason: prep.reason === 'owned' ? 'owned' : prep.reason === 'price' ? 'price' : 'fail', detail: tech(`주문 준비: ${String(prep.reason)}`) };
     const paymentId = prep.paymentId as string;
     try {
-      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ paymentId, hash: location.hash, open: p.item }));
+      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount }));
     } catch {
       /* 돌아온 주소에서 결제 번호로 확인한다 */
     }
@@ -216,7 +216,7 @@ export function resumePayment(): void {
   if (!PAY_LIVE) return;
   const q = new URLSearchParams(location.search);
   if (!q.has('pay_return')) return;
-  let saved: { paymentId?: string; hash?: string; open?: string } = {};
+  let saved: { paymentId?: string; hash?: string; open?: string; kind?: string; amount?: number } = {};
   try {
     saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}');
     sessionStorage.removeItem(STORAGE.payReturn);
@@ -237,14 +237,19 @@ export function resumePayment(): void {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
   // code가 붙어 오면 결제를 하지 않았거나 실패한 것 — 확인할 것이 없다
   if (!paymentId) return;
+  // 휴대폰은 결제창에서 돌아오며 화면을 새로 그려서, 단계별 측정(결제 완료·닫음·안 됨)을 여기서 남긴다
+  const mark = (step: 'paid' | 'pay_cancel' | 'pay_fail') =>
+    void import('./funnel.ts').then((m) => m.track(step, { ...(saved.open ? { item: saved.open } : {}), ...(saved.kind ? { offer: saved.kind } : {}), ...(saved.amount ? { amount: saved.amount } : {}) }, false));
   if (q.get('code')) {
     const msg = `${q.get('message') ?? ''}${q.get('pgMessage') ?? ''}`;
-    if (/취소|cancel/i.test(msg)) return;
+    if (/취소|cancel/i.test(msg)) return mark('pay_cancel');
+    mark('pay_fail');
     window.alert(`결제를 마치지 못했어요.\n(${tech(`결제창: ${q.get('code')} ${q.get('pgCode') ?? ''} `) ?? ''}${q.get('pgMessage') ?? q.get('message') ?? ''} · 결제 번호 ${paymentId})`);
     return;
   }
   void confirmPayment(paymentId, `돌아옴 tx ${q.get('txId') ? 'O' : 'X'}`, q.get('paymentToken') ?? undefined)
     .then((r) => {
+      mark(r.ok ? 'paid' : 'pay_fail');
       if (!r.ok) window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
       else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift));
     })

@@ -78,10 +78,10 @@ const COMPARES = new Set(['much_better', 'better', 'same', 'worse', 'never']);
 const TOPICS = new Set(['wrong', 'bug', 'idea', 'other']);
 // 단계별 측정(src/lib/funnel.ts)과 같은 이름
 const FUNNEL_TYPES = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
-const EVENT_TYPES = new Set(['share', 'print', 'premium_interest', ...FUNNEL_TYPES]);
+const EVENT_TYPES = new Set(['share', 'print', 'premium_interest', 'pay_cancel', 'pay_fail', ...FUNNEL_TYPES]);
 const CHART_KEYS = ['dayPillar', 'dayStem', 'gender', 'ageGroup', 'strength', 'gyeokguk', 'yongsin', 'yongsinMethod', 'confidence', 'timeKnown', 'calendar', 'mbti', 'jobCat'];
 // 단계별 측정(이벤트)용 — 어느 고민 · 고른 선택지 · 금액
-const META_KEYS = [...CHART_KEYS, 'item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at'];
+const META_KEYS = [...CHART_KEYS, 'item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content'];
 
 const int15 = (v) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null);
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) || null : null);
