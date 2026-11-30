@@ -30,6 +30,8 @@ jobs:
           VITE_SHEET_URL: ${{ vars.SHEET_URL }}
           # 카카오 개발자 콘솔의 JavaScript 키 (없으면 휴대폰 공유 창으로 대신 보냄)
           VITE_KAKAO_KEY: ${{ vars.KAKAO_KEY }}
+          # 메타 픽셀 번호 (없으면 꺼짐, 개인정보처리방침 시행일 전에도 꺼짐 — src/lib/pixel.ts)
+          VITE_META_PIXEL_ID: ${{ vars.META_PIXEL_ID }}
           # 사이트 아래 사업자 정보 (저장소 변수에만 두고 코드에는 적지 않는다 — src/config/business.ts). Secrets 탭에 넣어도 읽는다
           VITE_BIZ_NAME: ${{ vars.BIZ_NAME || secrets.BIZ_NAME }}
           VITE_BIZ_OWNER: ${{ vars.BIZ_OWNER || secrets.BIZ_OWNER }}

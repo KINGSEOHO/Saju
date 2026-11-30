@@ -11,6 +11,7 @@
  */
 import { PAYWALL_DEMO } from '../config/plans.ts';
 import { send, sessionId } from './api.ts';
+import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
 export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop;
@@ -59,6 +60,7 @@ function seen(key: string): boolean {
 export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
   const key = [step, meta.item, meta.offer].filter((x) => x !== undefined && x !== '').join(':');
   if (once && seen(key)) return;
+  pixel(step, meta);
   if (PAYWALL_DEMO) {
     const item = { step, meta, at: Date.now() };
     memLog.push(item);
