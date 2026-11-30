@@ -7,13 +7,17 @@ import { BRANCHES, ELEMENT_HANJA, ELEMENT_KO, STEMS } from '../engine/constants.
 import { josa } from '../engine/josa.ts';
 import { fmtKst, ipchunMs, jieAround, yearMonthPillarsAt, yearPillarOf } from '../engine/pillars.ts';
 import { TEN_GOD_HANJA, tenGodOfBranch, tenGodOfStem, type TenGod } from '../engine/tenGods.ts';
+import { lunarToSolar } from '../engine/calendar.ts';
 import { DAY_MASTER } from '../report/kb.ts';
 import { GOD } from '../report/luckReading.ts';
+import { ANIMAL, SAMHAP, TRAITS, WONJIN, YUKHAP, animalName, yearRelation } from '../report/tti.ts';
 import { stemArt } from './stemArt.ts';
 
 export const YEAR = 2027;
 const SITE = 'https://mgsaju.io.kr';
 const SLUGS = ['gap', 'eul', 'byeong', 'jeong', 'mu', 'gi', 'gyeong', 'sin', 'im', 'gye'];
+/** 띠 열두 페이지 주소 — /2027/rat/ … (일간 주소와 겹치지 않게 영어 이름) */
+export const TTI_SLUGS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'];
 const YP = yearPillarOf(YEAR);
 const Y_KO = STEMS[YP.stem].ko + BRANCHES[YP.branch].ko; // 정미
 const Y_HANJA = STEMS[YP.stem].hanja + BRANCHES[YP.branch].hanja; // 丁未
@@ -223,6 +227,12 @@ ${cards}
         </ul>
       </section>
 
+      <section class="mt-12" id="tti">
+        <h2 class="text-title2 text-ink">띠로 보기</h2>
+        <p class="mt-2 text-label text-sub">띠는 태어난 해의 아랫글자예요. 띠마다 ${YEAR}년 ${BRANCHES[YP.branch].animal}띠 해와 어떤 사이인지, 출생 연도표와 함께 적었어요.</p>
+        ${ttiLinks('')}
+      </section>
+
       <section class="mt-12">
         <h2 class="text-title2 text-ink">${Y_KO}년은 어떤 해인가요?</h2>
         <div class="read mt-4 space-y-4">
@@ -259,6 +269,139 @@ ${cta('..', `일간만으로는 절반이에요. 여덟 글자 전체로 ${YEAR}
   };
 }
 
+/** 띠 열두 개로 가는 줄 — cur는 지금 보고 있는 띠 */
+function ttiLinks(base: string, cur = -1): string {
+  return `<ul class="mt-4 grid grid-cols-4 gap-2 text-center">${ANIMAL.map((an, b) =>
+    b === cur
+      ? `<li class="rounded-xl bg-accent py-3 text-label font-semibold text-on-accent"><span class="hanja block text-title3">${BRANCHES[b].hanja}</span>${an}띠</li>`
+      : `<li><a href="${base}${TTI_SLUGS[b]}/" class="block rounded-xl bg-fill py-3 text-label font-semibold text-ink"><span class="hanja block text-title3">${BRANCHES[b].hanja}</span>${an}띠</a></li>`,
+  ).join('')}</ul>`;
+}
+
+const branchOfYear = (y: number) => (((y - 4) % 12) + 12) % 12;
+const md = (o: { month: number; day: number }) => `${o.month}월 ${o.day}일`;
+/** 형(刑)·파(破)로만 묶이는 띠 — yearRelation이 다루지 않는 관계 (축술미 삼형, 술미파) */
+const HYEONG_PA: Record<number, number[]> = { 1: [10, 7], 10: [1, 7], 7: [1, 10] };
+const PA: Record<number, number> = { 0: 9, 9: 0, 3: 6, 6: 3, 5: 8, 8: 5, 2: 11, 11: 2, 4: 1, 1: 4, 7: 10, 10: 7 };
+
+/** 그 띠의 출생 연도 — 설날과 입춘 날짜까지 */
+export function ttiYears(b: number): { y: number; ganji: string; seol: { month: number; day: number }; ipchun: number }[] {
+  const out = [];
+  for (let y = 1924; y <= YEAR; y++) {
+    if (branchOfYear(y) !== b) continue;
+    const p = yearPillarOf(y);
+    out.push({ y, ganji: STEMS[p.stem].ko + BRANCHES[p.branch].ko, seol: lunarToSolar(y, 1, 1)!, ipchun: ipchunMs(y) });
+  }
+  return out;
+}
+
+/** '1월생은 다를 수 있어요' 예시 — 설날과 입춘 사이에 태어난 날 하나 */
+function ttiExample(b: number): string {
+  const rows = ttiYears(b);
+  const r = rows.reduce((p, c) => (Math.abs(c.y - 1990) < Math.abs(p.y - 1990) ? c : p));
+  const name = animalName(b);
+  const prev = animalName((b + 11) % 12);
+  const [, mo, d] = fmtKst(r.ipchun)
+    .match(/\d+\. (\d+)\. (\d+)\./)!
+    .map(Number);
+  const ip = { month: mo, day: d };
+  const n = (o: { month: number; day: number }) => o.month * 100 + o.day;
+  const lines = [`${r.y}년 1월 10일에 태어났다면 설날(${md(r.seol)})과 입춘(${kst(r.ipchun)}) 둘 다 전이라 ${josa(prev, '이에요/예요')}.`];
+  if (n(r.seol) < n(ip)) lines.push(`${r.y}년 ${md(r.seol)}(설날)에 태어났다면 설날 기준으로는 ${name}지만, 입춘 전이라 사주로는 ${josa(prev, '이에요/예요')}.`);
+  else if (n(r.seol) > n(ip) + 1) lines.push(`${r.y}년 ${md({ month: ip.month, day: ip.day + 1 })}에 태어났다면 입춘이 지나 사주로는 ${name}지만, 설날 전이라 설날 기준으로는 ${josa(prev, '이에요/예요')}.`);
+  lines.push(`입춘 당일에 태어났다면 태어난 시각이 입춘 시각보다 앞인지 뒤인지로 갈려요.`);
+  return lines.map((t) => `<li>${t}</li>`).join('');
+}
+
+function ttiPage(b: number): Page {
+  const name = animalName(b);
+  const br = BRANCHES[b];
+  const t = TRAITS[b];
+  const yAnimal = animalName(YP.branch);
+  const rel = yearRelation(b, YP.branch, YEAR, false);
+  const extra = !rel.relation && HYEONG_PA[b]?.includes(YP.branch);
+  const text = extra
+    ? `${YEAR}년의 ${josa(yAnimal, '과/와')}는 정면으로 부딪히는(충) 사이는 아니지만, 형(刑)${PA[b] === YP.branch ? '·파(破)' : ''}로 묶여 있어요. 계획이 틀어지거나 끝난 일을 다시 손볼 일이 생기기 쉽다고 봐요. 서류와 약속은 한 번 더 확인하세요.`
+    : rel.text;
+  const line = extra ? `${yAnimal} 해와 형${PA[b] === YP.branch ? '·파' : ''}` : rel.line.replace(`${YEAR}년 띠`, `${yAnimal} 해`);
+  const gi = SAMHAP.findIndex((g) => g.includes(b));
+  const best = [...SAMHAP[gi].filter((x) => x !== b), YUKHAP[b]];
+  const caution = [(b + 6) % 12, WONJIN[b]];
+  const link = (x: number) => `<a href="../${TTI_SLUGS[x]}/" class="link">${animalName(x)}</a>`;
+  const rows = ttiYears(b)
+    .map((r) => `<tr><td>${r.y}년생</td><td>${r.ganji}년</td><td>${md(r.seol)}</td><td>${kst(r.ipchun)}</td></tr>`)
+    .join('\n');
+  const years = ttiYears(b)
+    .filter((r) => r.y >= 1950 && r.y <= 2015)
+    .map((r) => r.y);
+  const body = `      <h1 class="hanja text-display text-ink">${YEAR}년 ${name} 운세</h1>
+      <p class="mt-4 text-ui text-sub">${YEAR}년 ${Y_KO}년은 ${yAnimal} 해예요. 띠는 사주 여덟 글자 가운데 태어난 해의 아랫글자 하나로 보는 풀이예요. ${josa(name, '과/와')} ${yAnimal} 해가 어떤 사이인지 근거와 함께 적을게요.</p>
+
+      <div class="panel mt-8 text-center">
+        <p class="hanja text-display text-ink">${br.hanja}</p>
+        <p class="mt-2 text-ui font-semibold text-ink">${name} · ${t.nick}</p>
+        <dl class="mt-5 space-y-3 text-left text-label">
+          <div class="flex justify-between gap-4"><dt class="text-sub">${YEAR}년과의 사이</dt><dd class="text-right font-semibold text-ink">${line}</dd></div>
+          <div class="flex justify-between gap-4"><dt class="text-sub">삼재</dt><dd class="text-right font-semibold text-ink">${rel.samjae ? `${rel.samjae}(${YEAR}년)` : `${YEAR}년은 아니에요`}</dd></div>
+        </dl>
+      </div>
+
+      <section class="mt-12">
+        <h2 class="text-title2 text-ink">${YEAR}년, ${name}에게는</h2>
+        <p class="read mt-4">${text}</p>
+        <p class="mt-3 text-cap text-sub">띠끼리의 충·합·원진과 삼재는 민간에서 전해 오는 풀이예요. 같은 ${name}여도 여덟 글자 전체에 따라 ${YEAR}년은 다르게 와요.</p>
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-title2 text-ink">${josa(name, '은/는')} 어떤 사람으로 보나요?</h2>
+        <p class="read mt-4">전해 오는 풀이로는 ${t.good}. 그 대신 ${t.shadow}.</p>
+        <p class="mt-2 text-label text-sub">${t.keywords.join(' · ')}</p>
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-title2 text-ink">잘 맞는 띠, 부딪히기 쉬운 띠</h2>
+        <ul class="read mt-4 list-disc space-y-2 pl-5">
+          <li>잘 맞는 띠: ${best.map(link).join(', ')} — 같은 무리(삼합)이거나 짝이 맞는 사이(육합)예요.</li>
+          <li>부딪히기 쉬운 띠: ${link(caution[0])}(정면으로 부딪히는 충), ${link(caution[1])}(괜히 서운하고 어긋나기 쉬운 원진)</li>
+        </ul>
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-title2 text-ink">${josa(name, '은/는')} 몇 년생인가요?</h2>
+        <p class="read mt-4">${years.join('·')}년생이 ${josa(name, '이에요/예요')}. 다만 사주에서 띠가 바뀌는 날은 1월 1일도 설날도 아니고 <b>입춘</b>이에요. 1월이나 2월 초에 태어났다면 아래 표에서 그해 입춘 시각을 확인해 주세요.</p>
+        <div class="mt-4 overflow-x-auto">
+          <table class="w-full text-left text-label">
+            <thead class="text-sub"><tr><th class="py-2">태어난 해</th><th>간지</th><th>설날</th><th>입춘(띠가 바뀌는 때)</th></tr></thead>
+            <tbody class="[&_td]:border-t [&_td]:border-line [&_td]:py-2 [&_td]:pr-2 tabular-nums">
+${rows}
+            </tbody>
+          </table>
+        </div>
+        <h3 class="mt-6 text-ui font-semibold text-ink">1~2월생은 이렇게 따져요</h3>
+        <ul class="read mt-2 list-disc space-y-2 pl-5">${ttiExample(b)}</ul>
+        <p class="mt-3 text-cap text-sub">입춘 시각은 명경사주가 천문 계산으로 구한 그 시절의 한국 시각이에요. 설날은 음력 1월 1일의 양력 날짜예요.</p>
+      </section>
+
+${cta('../..', `띠는 여덟 글자 중 한 글자예요. 내 사주 전체로 ${YEAR}년 보기`)}
+
+      <section class="mt-12">
+        <h2 class="text-title2 text-ink">다른 띠의 ${YEAR}년</h2>
+        <p class="mt-2 text-label text-sub">태어난 날의 윗글자로 보는 <a href="../" class="link">일간별 ${YEAR}년 운세</a>도 있어요.</p>
+        ${ttiLinks('../', b)}
+      </section>`;
+  const dir = `${YEAR}/${TTI_SLUGS[b]}`;
+  return {
+    dir,
+    html: shell({
+      dir,
+      title: `${YEAR}년 ${name} 운세 — ${Y_KO}년 띠별 신년운세 | 명경사주`,
+      desc: `${name}(${years.slice(-4).join('·')}년생 등)의 ${YEAR} ${Y_KO}년 운세. ${yAnimal} 해와의 사이(${line}), 삼재, 잘 맞는 띠, 입춘 기준 출생 연도표까지 적었어요.`,
+      ogTitle: `${YEAR}년 ${name} 운세 — ${line}`,
+      body,
+    }),
+  };
+}
+
 export function pages(): Page[] {
-  return [indexPage(), ...STEMS.map((_, i) => stemPage(i))];
+  return [indexPage(), ...STEMS.map((_, i) => stemPage(i)), ...BRANCHES.map((_, b) => ttiPage(b))];
 }

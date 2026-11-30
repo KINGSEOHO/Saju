@@ -19,7 +19,7 @@ interface AnimalTrait {
   no: ThemeKey[];
 }
 
-const TRAITS: AnimalTrait[] = [
+export const TRAITS: AnimalTrait[] = [
   { nick: '눈치 빠른 전략가', keywords: ['영리함', '눈치', '부지런함'], good: '상황 판단이 빠르고 기회를 놓치지 않아요', shadow: '계산과 걱정이 많아 마음이 쉬지 못해요', yes: ['mind', 'real', 'worry'], no: ['spend'] },
   { nick: '묵묵한 완주자', keywords: ['성실', '끈기', '고집'], good: '한번 시작하면 끝까지 해내요', shadow: '고집이 세고 속마음을 잘 말하지 않아요', yes: ['steady', 'order', 'feel'], no: ['move', 'spend'] },
   { nick: '앞장서는 개척자', keywords: ['용맹', '리더십', '자존심'], good: '두려움 없이 먼저 나서서 길을 열어요', shadow: '자존심이 상하면 쉽게 굽히지 못해요', yes: ['self', 'move'], no: ['worry'] },
@@ -35,7 +35,7 @@ const TRAITS: AnimalTrait[] = [
 ];
 
 /** 삼합 무리 (같은 무리끼리 잘 맞는다) */
-const SAMHAP: number[][] = [
+export const SAMHAP: number[][] = [
   [8, 0, 4], // 신자진 (원숭이·쥐·용)
   [11, 3, 7], // 해묘미 (돼지·토끼·양)
   [2, 6, 10], // 인오술 (호랑이·말·개)
@@ -48,8 +48,8 @@ const SAMJAE_YEARS: Record<number, [number, number, number]> = {
   2: [8, 9, 10], // 인오술 → 신유술년
   3: [11, 0, 1], // 사유축 → 해자축년
 };
-const YUKHAP: Record<number, number> = { 0: 1, 1: 0, 2: 11, 11: 2, 3: 10, 10: 3, 4: 9, 9: 4, 5: 8, 8: 5, 6: 7, 7: 6 };
-const WONJIN: Record<number, number> = { 0: 7, 7: 0, 1: 6, 6: 1, 2: 9, 9: 2, 3: 8, 8: 3, 4: 11, 11: 4, 5: 10, 10: 5 };
+export const YUKHAP: Record<number, number> = { 0: 1, 1: 0, 2: 11, 11: 2, 3: 10, 10: 3, 4: 9, 9: 4, 5: 8, 8: 5, 6: 7, 7: 6 };
+export const WONJIN: Record<number, number> = { 0: 7, 7: 0, 1: 6, 6: 1, 2: 9, 9: 2, 3: 8, 8: 3, 4: 11, 11: 4, 5: 10, 10: 5 };
 
 const groupOfBranch = (b: number) => SAMHAP.findIndex((g) => g.includes(b));
 export const animalName = (b: number) => `${ANIMAL[b]}띠`;
@@ -85,7 +85,7 @@ export interface TtiInfo {
   lunarNote: string | null;
 }
 
-function yearRelation(me: number, y: number, year: number, now: boolean): TtiYear {
+export function yearRelation(me: number, y: number, year: number, now: boolean): TtiYear {
   const when = now ? '올해' : `${year}년`;
   const gi = groupOfBranch(me);
   const sj = SAMJAE_YEARS[gi];
