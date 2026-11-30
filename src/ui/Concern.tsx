@@ -4,7 +4,9 @@
  * 궁합·재회 줄은 상대 정보를 넣는 화면(Match.tsx)을 그대로 쓴다.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { SajuAnalysis } from '../engine/index.ts';
+import { analyze, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
+import { generateReport } from '../report/generate.ts';
+import { popSheetState, pushSheetState, Sheet } from './Sheet.tsx';
 import { PAYWALL_DEMO, PRICES } from '../config/plans.ts';
 import { accountApi, resetDemo, type Gift } from '../lib/account.ts';
 import { GiftBox } from './PurchaseCode.tsx';
@@ -340,6 +342,7 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
    * 무엇을 알려 주는지만 보여 주고, 실제 글은 화면에 넣지 않는다. 실제 사이트(결제 전)는 지금처럼 다 보여 준다.
    */
   const sealed = CAN_PAY && !isOpen(u.ent, id);
+  const [sample, setSample] = useState(false);
   /** 잠긴 고민은 '들어 있는 답'과 결제 버튼이 맨 위로 온다. 열린 고민은 무료 부분 아래에 상세가 이어진다 */
   const premium = (
     <Premium
@@ -357,12 +360,25 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
       onTake={(o, buyer) => u.buy(o, id, undefined, buyer)}
       onRedeem={u.redeem}
       onCoupon={id === 'career' || id === 'love' || id === 'money' || id === 'exam' ? (c) => u.coupon(c, id) : undefined}
+      onSample={
+        sealed
+          ? () => {
+              pushSheetState();
+              setSample(true);
+            }
+          : undefined
+      }
     >
       <ConcernDetail a={a} c={c} />
     </Premium>
   );
   return (
     <>
+      {sample && (
+        <Sheet kicker="견본 · 지어낸 인물" title={`${title} 상세 리포트 견본`} onClose={() => popSheetState() || setSample(false)} onGone={() => setSample(false)}>
+          <SampleReport id={id} now={a.now} love={love} />
+        </Sheet>
+      )}
       {id === 'love' && (
         <div className="mb-6">
           <p className="text-label font-semibold text-ink-2">지금은</p>
@@ -455,6 +471,33 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
 
       {!sealed && premium}
     </>
+  );
+}
+
+/** 견본 인물 — 지어낸 사람이에요 (첫 화면 예시와 같은 사람) */
+const SAMPLE_PERSON: BirthInput = { name: '김명경', gender: 'female', calendar: 'solar', year: 1995, month: 12, day: 25, hour: 3, minute: 10, longitude: 126.978, timeZone: 'Asia/Seoul', placeName: '서울' };
+
+/**
+ * 결제 전에 보는 견본 — 지어낸 인물 김명경의 실제 계산 결과로 만든 그 고민의 상세 리포트 전체.
+ * 내 리포트는 결제 전에 한 줄도 보여 주지 않고, 견본은 남의 사주라 무엇이 얼마나 들어 있는지만 알 수 있다.
+ */
+function SampleReport({ id, now, love }: { id: ConcernId; now: number; love: LoveStatus }) {
+  const c = useMemo(() => {
+    const s = analyze(SAMPLE_PERSON, now);
+    return { s, r: concernReport(id, s, generateReport(s), upcomingMonths(s, 12), { love }) };
+  }, [id, now, love]);
+  if (!c.r) return <p className="text-ui text-sub">견본을 만들지 못했어요.</p>;
+  return (
+    <div>
+      <p className="panel text-label text-ink-2">
+        <b className="text-ink">김명경(지어낸 인물)</b> · 1995년 12월 25일 03:10 서울 출생의 리포트예요. 결제하면 같은 짜임으로 <b className="text-ink">내 사주</b>의 리포트가 열려요. 달·해·문장은 사람마다
+        달라요.
+      </p>
+      <h3 className="mt-8 text-title2 text-ink">{c.r.answer}</h3>
+      <div className="mt-6 space-y-12">
+        <ConcernDetail a={c.s} c={c.r} />
+      </div>
+    </div>
   );
 }
 

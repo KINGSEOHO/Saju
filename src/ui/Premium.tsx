@@ -492,8 +492,11 @@ export function Premium({
   outline,
   teaser,
   lead = false,
+  onSample,
   children,
 }: {
+  /** 지어낸 인물의 견본 리포트 열기 — 있으면 결제 버튼 아래에 '견본 보기'를 둔다 */
+  onSample?: () => void;
   /** 그 칸의 맨 위에 올 때 — 위쪽 굵은 선과 여백을 뺀다 (잠긴 고민은 이 칸이 맨 위로 온다) */
   lead?: boolean;
   /** 측정에도 쓰는 이름 — 고민(career…), 궁합(compat), 재회(reunion) */
@@ -654,6 +657,14 @@ export function Premium({
                     {o.note && <p className="mt-1.5 text-center text-cap text-sub">{o.note}</p>}
                   </div>
                 ))}
+                <p className="text-center text-cap leading-relaxed text-sub" data-pay-facts>
+                  결제하면 이 자리에서 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
+                </p>
+                {onSample && (
+                  <button type="button" className="btn-secondary w-full" onClick={onSample} data-sample-open>
+                    어떤 리포트인지 견본 먼저 보기
+                  </button>
+                )}
                 {onRedeem && (
                   <Redeem
                     onRedeem={onRedeem}
