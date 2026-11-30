@@ -338,7 +338,8 @@ export default function Result({ input }: { input: BirthInput }) {
   }, []);
 
   useEffect(() => {
-    if ('a' in result) track('analyze', { dayStem: result.a.pillars.day.stem, gender: input.gender, timeKnown: result.a.pillars.timeKnown }, false);
+    // 사주 값(일간 등)은 보내지 않는다 (2026-11-30부터)
+    if ('a' in result) track('analyze', { gender: input.gender }, false);
   }, [result, input.gender]);
   // 고민 리포트를 펼치면 (줄을 누르든, 결론 아래 지름길이나 세부 풀이의 안내로 오든) 그 고민을 한 번 센다
   useEffect(() => {
