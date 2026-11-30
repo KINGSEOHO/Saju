@@ -43,7 +43,8 @@ await build({
     cssCodeSplit: false,
     modulePreload: false,
     chunkSizeWarningLimit: 100000,
-    rollupOptions: { output: { codeSplitting: false } },
+    // 여러 페이지 빌드 중 첫 화면(index.html)만 한 파일로 묶는다
+    rollupOptions: { input: path.join(root, 'index.html'), output: { codeSplitting: false } },
   },
 });
 
