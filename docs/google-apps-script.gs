@@ -69,7 +69,7 @@ var FEATURES = ['monthly', 'compat', 'daeun_detail', 'pdf', 'expert', 'career_de
 var COMPARES = ['much_better', 'better', 'same', 'worse', 'never'];
 var TOPICS = ['wrong', 'bug', 'idea', 'other'];
 // 단계별 측정: 접속 → 결과 봄 → 고민 펼침 → (궁합 결과) → 상세·가격 화면 봄 → 결제 버튼 → 결제 완료
-var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid', 'pay_cancel', 'pay_fail'];
+var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid', 'pay_back', 'pay_cancel', 'pay_fail'];
 
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -101,9 +101,13 @@ function sheetFor(kind) {
   return sh;
 }
 
+// 2026-11-30부터 받지 않는 사주 값 — 열은 예전 행 위치 때문에 남겨 두고 비워 둔다 (예전 사이트·밀린 전송에서 와도 버림)
+var DROPPED = ['dayStem', 'dayPillar', 'strength', 'gyeokguk', 'yongsin', 'yongsinMethod', 'confidence', 'timeKnown', 'calendar'];
+
 function metaCells(m) {
   m = m && typeof m === 'object' ? m : {};
   return META.map(function (k) {
+    if (DROPPED.indexOf(k[0]) >= 0) return '';
     var v = m[k[0]];
     return typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' ? safe(v, 32) : '';
   });

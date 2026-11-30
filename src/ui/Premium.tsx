@@ -543,6 +543,11 @@ export function Premium({
     setAsking(null);
     setStep('confirm');
   };
+  /** 결제창을 열기 전에 금액 확인(또는 '전에 결제한 적 있나요?') 창을 닫음 — 결제창을 닫은 것(pay_cancel)과 따로 센다 */
+  const back = () => {
+    if (asking && !busy) track('pay_back', { item: id, offer: offerName(asking), amount: asking.cost }, false);
+    close();
+  };
   const payNow = async (buyer?: Buyer) => {
     if (!asking || busy) return;
     const o = asking;
@@ -624,7 +629,7 @@ export function Premium({
           {pay ? (
             asking ? (
               step === 'history' ? (
-                <History onNew={() => setStep('confirm')} onRestore={() => setStep(onRedeem ? 'redeem' : 'confirm')} onNo={close} />
+                <History onNew={() => setStep('confirm')} onRestore={() => setStep(onRedeem ? 'redeem' : 'confirm')} onNo={back} />
               ) : step === 'redeem' && onRedeem ? (
                 <Redeem
                   open
@@ -635,7 +640,7 @@ export function Premium({
                   onBack={() => setStep(fresh ? 'history' : 'confirm')}
                 />
               ) : (
-                <Confirm o={asking} what={what ?? title} busy={busy} onNo={close} onYes={payNow} onRestore={!fresh && onRedeem ? () => setStep('redeem') : undefined} />
+                <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && onRedeem ? () => setStep('redeem') : undefined} />
               )
             ) : (
               <div className="mt-4 space-y-3">

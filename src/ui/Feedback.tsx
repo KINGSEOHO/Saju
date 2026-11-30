@@ -145,7 +145,7 @@ function Consents({ consent, setConsent, adult, setAdult, extra }: { consent: bo
       <dl className="ml-8 space-y-1 border-l border-line pl-3 text-micro leading-relaxed text-sub">
         <div>
           <dt className="inline font-semibold">항목</dt>{' '}
-          <dd className="inline">점수·적은 글, 무작위 기기 식별값, 이름 없는 사주 요약(일간·일주·성별·연령대·신강약·격국·용신·MBTI·직업 분야). 이름·생년월일·출생 시각은 받지 않아요.</dd>
+          <dd className="inline">점수·적은 글, 무작위 기기 식별값, 이름 없는 요약(성별·연령대·MBTI·직업 분야). 이름·생년월일·출생 시각은 받지 않아요.</dd>
         </div>
         <div>
           <dt className="inline font-semibold">목적</dt> <dd className="inline">풀이 정확도 개선과 문의 응대, (공개에 동의하면) 후기 게시</dd>

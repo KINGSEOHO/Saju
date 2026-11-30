@@ -26,22 +26,15 @@ export function sessionId(): string {
   }
 }
 
-/** 리뷰 분석용 익명 요약 — 생년월일·시각·이름은 보내지 않는다 */
+/**
+ * 후기·의견에 함께 남기는 이름 없는 요약 — 마케팅에 쓰는 성별·연령대·MBTI·직업 분야만 (2026-11-30부터).
+ * 일간·일주·신강약·격국·용신 같은 사주 값과 생년월일·시각·이름은 보내지 않는다.
+ */
 export function chartMeta(a: SajuAnalysis) {
-  const ageGroup = Math.floor(a.age / 10) * 10;
   return {
-    dayPillar: a.pillars.day.index,
-    dayStem: a.pillars.day.stem,
     gender: a.input.gender,
-    ageGroup,
-    strength: a.strength.level,
-    gyeokguk: a.gyeokguk.name,
-    yongsin: a.yongsin.yongsin,
-    yongsinMethod: a.yongsin.method,
-    confidence: a.yongsin.confidence,
-    timeKnown: a.pillars.timeKnown,
-    calendar: a.input.calendar,
-    // 교차 분석 정확도를 유형별로 보기 위한 값 (직업은 분야 이름만, 입력한 직업명은 보내지 않는다)
+    ageGroup: Math.floor(a.age / 10) * 10,
+    // 입력한 직업명은 보내지 않고 분야 이름만
     mbti: parseMbti(a.input.mbti) ?? '',
     jobCat: a.input.job ? matchJob(a.input.job).id : '',
   };

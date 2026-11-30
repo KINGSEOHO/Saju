@@ -15,9 +15,9 @@ import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
 export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop;
-/** 결제 버튼을 누른 뒤 빠져나간 경우 — 결제창을 닫음(pay_cancel) · 결제나 확인이 안 됨(pay_fail). 단계별 표에는 넣지 않고 따로 센다 */
-export type Drop = 'pay_cancel' | 'pay_fail';
-export const DROP_EVENTS: Drop[] = ['pay_cancel', 'pay_fail'];
+/** 결제 버튼을 누른 뒤 빠져나간 경우 — 금액 확인 창을 결제 전에 닫음(pay_back) · 결제창을 닫음(pay_cancel) · 결제나 확인이 안 됨(pay_fail). 단계별 표에는 넣지 않고 따로 센다 */
+export type Drop = 'pay_back' | 'pay_cancel' | 'pay_fail';
+export const DROP_EVENTS: Drop[] = ['pay_back', 'pay_cancel', 'pay_fail'];
 /** 서버·시트가 받는 이벤트 종류 (docs/google-apps-script.gs, server/index.mjs와 같게) */
 export const FUNNEL_EVENTS: Exclude<Step, Drop>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 
@@ -108,6 +108,7 @@ export const STEP_LABEL: Record<Step, string> = {
   lock_view: '가격 화면 봄',
   pay_click: '결제 버튼 누름',
   paid: '결제 완료',
+  pay_back: '확인 창 닫음',
   pay_cancel: '결제창 닫음',
   pay_fail: '결제 안 됨',
 };
