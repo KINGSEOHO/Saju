@@ -234,7 +234,7 @@ export function generateReport(a: SajuAnalysis): Report {
     const sinsalTemper: Record<string, [string, Tone]> = {
       괴강살: ['극단적일 만큼 강한 결단력과 카리스마가 있어요. 대신 기복이 크고, 지는 것을 견디지 못해 관계에서 주도권 다툼이 잦아요.', 'caution'],
       양인살: ['승부욕과 추진력이 매우 강해요. 통제하지 못하면 다툼·과격한 결정으로 이어지므로 운동·경쟁처럼 에너지를 쓸 출구가 필요해요.', 'caution'],
-      백호대살: ['한 번 꽂히면 무섭게 몰입하는 강한 기운이 있어요. 반면 급변·사고·수술 같은 “피를 보는 일”에 노출되기 쉬워 안전 관리가 필요해요.', 'caution'],
+      백호대살: ['한 번 꽂히면 무섭게 몰입하는 강한 기운이 있어요. 반면 급하게 움직이다 다치는 일이 생기지 않게, 운전·운동 같은 데서 안전을 한 번 더 챙기는 편이 좋아요.', 'caution'],
       화개살: ['혼자만의 시간, 예술·종교·학문적 깊이를 추구해요. 사람 속에 있어도 외로움을 느끼기 쉬워요.', 'neutral'],
       현침살: ['관찰력이 날카롭고 말이 정확해요. 그 정확함이 칼이 되어 상대에게 상처를 주기 쉬워요.', 'caution'],
       천을귀인: ['결정적인 순간에 도와주는 사람이 나타나는 구조예요. 다만 귀인은 먼저 손을 내미는 사람에게 와요.', 'positive'],
@@ -642,7 +642,7 @@ export function generateReport(a: SajuAnalysis): Report {
     const hyeong = a.interactions.filter((i) => i.kind === '삼형' || (i.kind === '형' && i.chars.length === 2 && i.adjacent));
     if (hyeong.length) accident.push(...hyeong.map((h) => `${h.chars} 형`));
     if (accident.length)
-      items.push(S('사고·수술과 관련된 기운이 있어요. 실제로는 운동 부상, 치과·외과 시술, 교통사고 등으로 나타나는 경우가 많아요. 위험한 취미·과속을 피하고 정기 검진을 습관화하세요.', 'caution', accident.join(', ')));
+      items.push(S('다치는 일과 관련된 기운이 있어요. 전통적으로는 운동 부상이나 시술처럼 몸에 칼이 닿는 일로 풀이해요. 일어난다는 뜻은 아니니, 과속·위험한 취미만 조심하고 정기 검진을 챙겨 주세요.', 'caution', accident.join(', ')));
     if (a.interactions.some((i) => i.kind === '귀문') || gp['인성'] >= 35 || hasSinsal('화개살'))
       items.push(S('신경이 예민해 스트레스가 수면·소화·두통으로 먼저 나타나는 체질이에요. 정신 건강 관리(수면 위생, 상담)가 신체 건강만큼 중요해요.', 'caution', '귀문·인성 과다·화개 중 해당'));
     if (items.length) health.blocks.push({ heading: '체온·사고·정신 건강', items });

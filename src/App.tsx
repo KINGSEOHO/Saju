@@ -239,6 +239,14 @@ function seasonYear(): number | null {
   return y === 2027 ? y : null;
 }
 
+/** 2027년 입춘 — 2027-02-04 10:46 한국 시각 (엔진 값과 같은지 tests/home.test.ts가 지킨다) */
+const IPCHUN_2027 = Date.UTC(2027, 1, 4, 1, 46);
+/** 입춘까지 남은 날 (한국 날짜 기준, 당일이면 0) */
+function ipchunLeft(now = Date.now()): number {
+  const day = (ms: number) => Math.floor((ms + 9 * 3600_000) / 86400_000);
+  return day(IPCHUN_2027) - day(now);
+}
+
 /** 보정 계산기 예시(1988-07-15 01:40 서울)를 시간 띠로 — 기록된 시각이 자시 쪽으로 옮겨 가는 모습 */
 function TimeShift() {
   // 23시~03시를 0~300으로. 자시 23~01, 축시 01~03
@@ -290,14 +298,26 @@ function Home() {
       <RecentList />
       <div className="wrap pt-10 pb-4">
         <h1 className="text-display text-ink">
-          정확하게 계산하고,
+          계산은 검증했고,
           <br />
-          있는 그대로 말해요.
+          풀이는 있는 그대로 말해요.
         </h1>
         <p className="mt-4 text-ui text-sub">강점과 약점을 모두, 왜 그렇게 보는지 근거와 함께 알려 드려요.</p>
 
         {year && (
-          <div className="panel mt-8 flex items-center gap-4">
+          <div className="panel mt-8">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-title3 font-bold text-ink">{year} 정미년은 입춘부터</p>
+              {ipchunLeft() > 0 && <p className="hanja shrink-0 text-title2 font-bold text-accent tabular-nums">D-{ipchunLeft()}</p>}
+            </div>
+            <p className="mt-1 text-label text-sub">사주의 새해는 설날이 아니라 입춘(2월 4일 10:46)에 바뀌어요.</p>
+            <button type="button" className="btn-primary mt-4 w-full" onClick={() => goToStep(1)}>
+              내 {year} 신년운세 보기
+            </button>
+          </div>
+        )}
+        {year && (
+          <div className="panel mt-3 flex items-center gap-4">
             <span className="hanja flex shrink-0 flex-col items-center justify-center rounded-xl border border-ink/70 px-3 py-2 text-[26px] leading-[1.1] font-bold text-ink" aria-hidden>
               <span>丁</span>
               <span>未</span>

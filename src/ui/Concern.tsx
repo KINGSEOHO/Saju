@@ -328,6 +328,18 @@ function teaserOf(id: ConcernId, year: number): string[] {
   return T[id] ?? [];
 }
 
+/**
+ * 신년운세 잠금 화면의 미리보기 — 조심할 달 하나를 실제 달 이름과 그 달의 한 줄 제목까지 보여 준다.
+ * 왜 조심해야 하는지·그때 할 일은 잠가 둔다. 기회의 달은 그대로 빈칸.
+ */
+function yearPeek(a: SajuAnalysis, c: ConcernReport, id: ConcernId): string[] | null {
+  if (id !== 'year') return null;
+  const year = seasonKey(a).year;
+  const avoid = c.detail.months?.list.find((m) => m.kind === 'avoid');
+  if (!avoid) return null;
+  return [`${year}년 기회의 달은 [?월]이에요.`, `${year}년 조심할 달 하나는 ${monthTitle(a, avoid.w)}이에요 — ‘${avoid.why}’. 왜 조심해야 하는지와 그때 할 일은 리포트에 있어요.`];
+}
+
 /** 답의 첫 마디 — 잠겼을 때 큰 글씨는 여기까지만 ('올해는', '지금은' …) */
 const firstWords = (t: string) => t.split(' ')[0];
 
@@ -354,7 +366,7 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
       items={c.detail.items}
       locked={CAN_PAY ? sealed : undefined}
       outline={detailOutline(c)}
-      teaser={teaserOf(id, seasonKey(a).year)}
+      teaser={yearPeek(a, c, id) ?? teaserOf(id, seasonKey(a).year)}
       offers={concernOffers(u.ent, id)}
       fresh={u.ent.first}
       onTake={(o, buyer) => u.buy(o, id, undefined, buyer)}
