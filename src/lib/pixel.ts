@@ -4,7 +4,7 @@
  * 대신 주소는 '사이트 주소 + 경로'만 넣어 우리가 직접 보낸다(해시·꼬리표 빼고). 우리 사이트에 쿠키를 심지 않는다.
  * 보내는 것: 이벤트 이름 · 고민 종류(content_ids) · 금액(KRW). 이름·생년월일·출생 시각·전화번호·이메일은 보내지 않는다.
  *
- * 켜지는 조건: 저장소 변수 META_PIXEL_ID가 있고, 개인정보처리방침에 적은 시행일(PIXEL_FROM)이 지났을 때.
+ * 켜지는 조건: 저장소 변수 META_PIXEL_ID가 있고, 개인정보처리방침에 적은 시행일(PIXEL_FROM, 2026-11-30)이 지났을 때.
  * 시안(PAYWALL_DEMO)·미리보기에서는 보내지 않는다.
  */
 import { PAYWALL_DEMO } from '../config/plans.ts';
@@ -12,8 +12,8 @@ import type { FunnelMeta, Step } from './funnel.ts';
 
 const ID = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) ?? '').trim();
 
-/** 2026-12-30 00:00 한국 시각 — 처리방침 시행일 (메타로 보내는 것은 이용자에게 불리한 변경이라 30일 예고) */
-export const PIXEL_FROM = Date.UTC(2026, 11, 29, 15);
+/** 2026-11-30 00:00 한국 시각 — 처리방침 시행일. 사용자가 예고 기간 없이 바로 시행하기로 정했다 */
+export const PIXEL_FROM = Date.UTC(2026, 10, 29, 15);
 
 /** 우리 단계 → 메타 표준 이벤트 */
 const EVENT: Partial<Record<Step, string>> = {
