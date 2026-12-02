@@ -1,5 +1,5 @@
 /** 사주 분석 진입점 */
-import { BRANCHES, STEMS, mainStemOf } from './constants.ts';
+import { BRANCHES, STEMS, mainStemOf, type Element } from './constants.ts';
 import { findInteractions, type Interaction, type Position } from './interactions.ts';
 import { computeDaeun, computeSeun, computeWolun, type Daeun, type DaeunInfo, type Seun, type Wolun } from './luck.ts';
 import { boundaryAnalysis, computePillars, ipchunMs, type BirthInput, type BoundaryWarning, type Pillar, type PillarResult } from './pillars.ts';
@@ -54,6 +54,36 @@ export interface SajuAnalysis {
   age: number;
   now: number;
   currentSajuYear: number;
+  /** 태어난 시간을 모를 때만 — 열두 시각을 하나씩 넣어 본 결과 */
+  timeScan: TimeScan | null;
+}
+
+/** 시간 모름일 때, 가능한 열두 시각(자시~해시)마다 용신과 신강·신약이 어떻게 나오는지 */
+export interface TimeScan {
+  /** 시지(0=자 … 11=해)마다의 판정 */
+  byHour: { branch: number; yongsin: Element; strong: boolean }[];
+  /** 가장 많이 나온 용신과 그 시각 수 */
+  top: { yongsin: Element; hours: number };
+  /** 열두 시각 모두 용신이 같다 */
+  yongsinSame: boolean;
+  /** 열두 시각 모두 신강·신약 쪽이 같다 */
+  sideSame: boolean;
+  /** 시주 없이(여섯 글자로) 낸 용신과 같은 용신이 나오는 시각 수 */
+  agree: number;
+}
+
+function scanHours(natal: NatalChars, base: Element): TimeScan {
+  const byHour = BRANCHES.map((_, hb) => {
+    // 시주의 천간은 일간에서 정해진다 (오서둔: 갑·기일은 갑자시부터)
+    const n: NatalChars = { ...natal, stems: [...natal.stems, { pos: 'hour', idx: ((natal.dayStem % 5) * 2 + hb) % 10 }], branches: [...natal.branches, { pos: 'hour', idx: hb }] };
+    const el = analyzeElements(n);
+    const st = analyzeStrength(n, el);
+    return { branch: hb, yongsin: analyzeYongsin(n, el, st).yongsin, strong: st.score >= 48 };
+  });
+  const tally = new Map<Element, number>();
+  for (const h of byHour) tally.set(h.yongsin, (tally.get(h.yongsin) ?? 0) + 1);
+  const [yongsin, hours] = [...tally].sort((a, b) => b[1] - a[1])[0];
+  return { byHour, top: { yongsin, hours }, yongsinSame: tally.size === 1, sideSame: new Set(byHour.map((h) => h.strong)).size === 1, agree: tally.get(base) ?? 0 };
 }
 
 const LABEL: Record<string, string> = { year: '년주', month: '월주', day: '일주', hour: '시주' };
@@ -127,6 +157,7 @@ export function analyze(input: BirthInput, now: number = Date.now()): SajuAnalys
   return {
     input, pillars: p, warnings, positions, elements, strength, gyeokguk, yongsin, interactions, sinsal,
     daeun, currentDaeun, seun, wolun, age, now, currentSajuYear,
+    timeScan: p.hour ? null : scanHours(natal, yongsin.yongsin),
   };
 }
 

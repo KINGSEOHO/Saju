@@ -26,6 +26,13 @@ export interface NatalChars {
 export const STEM_WEIGHT: Partial<Record<Position, number>> = { year: 1.0, month: 1.2, day: 1.0, hour: 1.0 };
 export const BRANCH_WEIGHT: Partial<Record<Position, number>> = { year: 1.0, month: 3.0, day: 1.5, hour: 1.2 };
 
+/**
+ * 사령(司令) 반영 비율 — 월지의 지장간 세력 가운데 이만큼을 '지금 당령한 천간'에 더 실어 준다.
+ * 같은 달이라도 절기 직후(여기)와 하순(정기)은 기운이 다르다는 월률분야를 세력 계산에 넣되,
+ * 본기를 중심으로 보는 학파와 어긋나지 않게 30%만 옮긴다.
+ */
+export const SARYEONG_SHARE = 0.3;
+
 export type ElementMap = Record<Element, number>;
 const zero = (): ElementMap => ({ wood: 0, fire: 0, earth: 0, metal: 0, water: 0 });
 
@@ -105,6 +112,7 @@ export function analyzeElements(n: NatalChars): ElementAnalysis {
     if (s.pos !== 'day') tgCount[tenGodOfStem(n.dayStem, s.idx)] += 1;
   }
   const conv = combinationTransfers(n.branches);
+  const commander = saryeongStem(n.monthBranch, n.daysSinceJie);
   for (const b of n.branches) {
     const br = BRANCHES[b.idx];
     count[br.element] += 1;
@@ -114,7 +122,9 @@ export function analyzeElements(n: NatalChars): ElementAnalysis {
     const t = conv.get(b.pos);
     const keep = 1 - (t?.ratio ?? 0);
     for (const [stem, days] of br.hidden) {
-      weighted[STEMS[stem].element] += (w * keep * days) / total;
+      // 월지는 절입 뒤 며칠째인지(사령)에 따라 당령한 천간에 세력을 더 싣는다
+      const share = b.pos === 'month' ? (days / total) * (1 - SARYEONG_SHARE) + (stem === commander ? SARYEONG_SHARE : 0) : days / total;
+      weighted[STEMS[stem].element] += w * keep * share;
       tgHidden[tenGodOfStem(n.dayStem, stem)] += 1;
     }
     if (t) weighted[t.element] += w * t.ratio;
@@ -392,6 +402,31 @@ export function rolesFor(yongsin: Element): Record<Element, GodRole> {
   return { [yongsin]: '용신', [heesin]: '희신', [gisin]: '기신', [gusin]: '구신', [hansin]: '한신' } as Record<Element, GodRole>;
 }
 
+const ROLE_SCORE: Record<GodRole, number> = { 용신: 2, 희신: 1, 한신: 0, 구신: -1, 기신: -2 };
+
+/** 신강 쪽으로 보는 비중 0~1 — 42% 아래는 0, 54% 위는 1, 그 사이는 48%를 가운데로 곧게 잇는다 */
+export function strongWeight(score: number): number {
+  return Math.min(1, Math.max(0, 0.5 + (score - 48) / 12));
+}
+
+/** 억부용신 — 신강으로 볼 때와 신약으로 볼 때 */
+function eokbuOf(dayEl: Element, gp: Record<TenGodGroup, number>, strong: boolean): { element: Element; reason: string; kase: EokbuCase } {
+  const E = (g: TenGodGroup) => elementOfGroup(dayEl, g);
+  if (strong) {
+    if (gp['인성'] > gp['비겁'] * 1.2) return { kase: 'insung', element: E('재성'), reason: `인성(${gp['인성'].toFixed(0)}%)이 과해 신강하므로 재성으로 인성을 제어(재극인)` };
+    if (gp['관성'] >= 30)
+      return { kase: 'clash', element: E('식상'), reason: `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하지만 관살(${gp['관성'].toFixed(0)}%)도 이미 강해 더 보태지 않고, 식상으로 비겁을 설기하면서 관살을 제어(식상제살)` };
+    if (gp['관성'] >= 8) return { kase: 'control', element: E('관성'), reason: `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하고 관성(${gp['관성'].toFixed(0)}%)이 쓸 만큼 있어 관성으로 비겁을 제어` };
+    return { kase: 'release', element: E('식상'), reason: `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하나 관성이 약해(${gp['관성'].toFixed(0)}%) 식상으로 힘을 설기(식상생재 구조 지향)` };
+  }
+  const opp: [TenGodGroup, number][] = [['관성', gp['관성']], ['식상', gp['식상']], ['재성', gp['재성']]];
+  opp.sort((a, b) => b[1] - a[1]);
+  const top = opp[0][0];
+  if (top === '재성') return { kase: 'wealth', element: E('비겁'), reason: `재성(${gp['재성'].toFixed(0)}%)이 가장 강해 신약(재다신약)하므로 비겁으로 재성을 감당` };
+  if (top === '관성') return { kase: 'pressure', element: E('인성'), reason: `관성(${gp['관성'].toFixed(0)}%)이 가장 강해 신약하므로 인성으로 관을 흡수해 일간을 생함(살인상생)` };
+  return { kase: 'drain', element: E('인성'), reason: `식상(${gp['식상'].toFixed(0)}%)이 가장 강해 신약하므로 인성으로 식상을 제어하고 일간을 생함` };
+}
+
 export function analyzeYongsin(n: NatalChars, el: ElementAnalysis, st: StrengthAnalysis): YongsinAnalysis {
   const dayEl = STEMS[n.dayStem].element;
   const gp = el.groupPercent;
@@ -399,46 +434,26 @@ export function analyzeYongsin(n: NatalChars, el: ElementAnalysis, st: StrengthA
   const reasoning: string[] = [];
   let confidence: YongsinAnalysis['confidence'] = '보통';
 
-  // 1) 억부
-  let eokbu: Element;
-  let eokbuReason: string;
-  let eokbuCase: EokbuCase;
-  if (st.score >= 48) {
-    if (gp['인성'] > gp['비겁'] * 1.2) {
-      eokbuCase = 'insung';
-      eokbu = E('재성');
-      eokbuReason = `인성(${gp['인성'].toFixed(0)}%)이 과해 신강하므로 재성으로 인성을 제어(재극인)`;
-    } else if (gp['관성'] >= 30) {
-      eokbuCase = 'clash';
-      eokbu = E('식상');
-      eokbuReason = `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하지만 관살(${gp['관성'].toFixed(0)}%)도 이미 강해 더 보태지 않고, 식상으로 비겁을 설기하면서 관살을 제어(식상제살)`;
-    } else if (gp['관성'] >= 8) {
-      eokbuCase = 'control';
-      eokbu = E('관성');
-      eokbuReason = `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하고 관성(${gp['관성'].toFixed(0)}%)이 쓸 만큼 있어 관성으로 비겁을 제어`;
-    } else {
-      eokbuCase = 'release';
-      eokbu = E('식상');
-      eokbuReason = `비겁(${gp['비겁'].toFixed(0)}%)으로 신강하나 관성이 약해(${gp['관성'].toFixed(0)}%) 식상으로 힘을 설기(식상생재 구조 지향)`;
-    }
-  } else {
-    const opp: [TenGodGroup, number][] = [['관성', gp['관성']], ['식상', gp['식상']], ['재성', gp['재성']]];
-    opp.sort((a, b) => b[1] - a[1]);
-    const top = opp[0][0];
-    if (top === '재성') {
-      eokbuCase = 'wealth';
-      eokbu = E('비겁');
-      eokbuReason = `재성(${gp['재성'].toFixed(0)}%)이 가장 강해 신약(재다신약)하므로 비겁으로 재성을 감당`;
-    } else if (top === '관성') {
-      eokbuCase = 'pressure';
-      eokbu = E('인성');
-      eokbuReason = `관성(${gp['관성'].toFixed(0)}%)이 가장 강해 신약하므로 인성으로 관을 흡수해 일간을 생함(살인상생)`;
-    } else {
-      eokbuCase = 'drain';
-      eokbu = E('인성');
-      eokbuReason = `식상(${gp['식상'].toFixed(0)}%)이 가장 강해 신약하므로 인성으로 식상을 제어하고 일간을 생함`;
-    }
-  }
+  // 1) 억부 — 신강 쪽·신약 쪽 판정을 따로 구해 두고, 경계(42~54%)에서는 두 판정을 거리만큼 섞는다.
+  //    48%를 기준으로 딱 자르면 47.9%와 48.1%의 운 점수가 정반대로 나오기 때문이다.
+  const strongW = strongWeight(st.score);
+  const strongSide = st.score >= 48;
+  const mine = eokbuOf(dayEl, gp, strongSide);
+  const other = strongW > 0 && strongW < 1 ? eokbuOf(dayEl, gp, !strongSide) : null;
+  const eokbu = mine.element;
+  const eokbuReason = mine.reason;
+  const eokbuCase = mine.kase;
+  /** 억부만으로 본 오행 점수 (경계에서는 양쪽 혼합) */
+  const eokbuScore = (e: Element): number => {
+    const a = ROLE_SCORE[rolesFor(mine.element)[e]];
+    if (!other) return a;
+    const w = strongSide ? strongW : 1 - strongW;
+    return a * w + ROLE_SCORE[rolesFor(other.element)[e]] * (1 - w);
+  };
+  if (other && other.element !== eokbu)
+    reasoning.push(
+      `신강·신약 경계라 ${strongSide ? '신약' : '신강'}으로 볼 때의 억부용신 ${ELEMENT_KO[other.element]}도 ${Math.round((strongSide ? 1 - strongW : strongW) * 100)}% 비중으로 운 점수에 섞어요.`,
+    );
   if (st.score >= 43 && st.score < 54) {
     confidence = '낮음';
     reasoning.push('신강·신약 경계(중화)에 가까워 억부용신의 효과 차이가 크지 않아요. 운의 흐름에서 체감이 약할 수 있어요.');
@@ -521,11 +536,13 @@ export function analyzeYongsin(n: NatalChars, el: ElementAnalysis, st: StrengthA
   const gusin = generatorOf(gisin);
   const hansin = ELEMENTS.find((e) => ![yongsin, heesin, gisin, gusin].includes(e))!;
 
-  const ROLE_SCORE: Record<GodRole, number> = { 용신: 2, 희신: 1, 한신: 0, 구신: -1, 기신: -2 };
+  // 운 평가에 쓰는 오행 점수 — 억부 몫은 경계 혼합(eokbuScore)을 쓴다
   const elementScore = {} as Record<Element, number>;
   const secRoles = secondary ? rolesFor(secondary) : null;
   for (const e of ELEMENTS) {
-    elementScore[e] = secRoles ? ROLE_SCORE[roles[e]] * 0.6 + ROLE_SCORE[secRoles[e]] * 0.4 : ROLE_SCORE[roles[e]];
+    const main = yongsin === eokbu ? eokbuScore(e) : ROLE_SCORE[roles[e]];
+    const sec = secondary === null ? null : secondary === eokbu ? eokbuScore(e) : ROLE_SCORE[secRoles![e]];
+    elementScore[e] = sec === null ? main : main * 0.6 + sec * 0.4;
   }
 
   return {

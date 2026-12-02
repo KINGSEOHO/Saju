@@ -109,6 +109,18 @@ export function generateReport(a: SajuAnalysis): Report {
   const confidenceNotes: string[] = [];
 
   if (!a.pillars.timeKnown) confidenceNotes.push('출생 시간 미상: 시주를 제외해 자녀·말년·성향 일부의 신뢰도가 낮아요.');
+  if (a.timeScan) {
+    // 열두 시각을 하나씩 넣어 본 결과 — 어느 시각이든 같은지, 시각에 따라 갈리는지
+    const t = a.timeScan;
+    if (t.yongsinSame) confidenceNotes.push(`태어난 시각을 몰라도 필요한 기운은 흔들리지 않아요. 열두 시각 어느 때에 태어났어도 ${josa(elKo(t.top.yongsin), '으로/로')} 같게 나와요.`);
+    else {
+      const groups = ELEMENTS.map((e) => ({ e, hours: t.byHour.filter((h) => h.yongsin === e).map((h) => `${BRANCHES[h.branch].ko}시`) })).filter((g) => g.hours.length);
+      groups.sort((x, y) => y.hours.length - x.hours.length);
+      confidenceNotes.push(
+        `태어난 시각에 따라 필요한 기운이 달라지는 사주예요. ${groups.map((g) => `${g.hours.join('·')}에 태어났다면 ${elKo(g.e)}`).join(', ')}${groups.length ? josa(elKo(groups[groups.length - 1].e), '으로/로').slice(elKo(groups[groups.length - 1].e).length) : ''} 봐요. 시각을 알게 되면 다시 넣어 보세요.`,
+      );
+    }
+  }
   for (const w of a.warnings) if (w.kind !== 'unknownTime') confidenceNotes.push(w.message);
   if (a.yongsin.confidence === '낮음')
     confidenceNotes.push('용신 판단의 확실성이 낮은 명식이에요(중화 또는 억부·조후 충돌). 운의 길흉 점수는 참고용으로 보세요.');
