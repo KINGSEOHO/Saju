@@ -353,8 +353,18 @@ export default function Result({ input }: { input: BirthInput }) {
       setJump({ id: id as ConcernId, n: Date.now() });
     };
     reopen();
+    // '전체 묶음' 카드를 한 번 더 눌러 결제 확인 창을 닫았으면 펼친 칸도 접고 카드 자리로 돌아간다
+    const fold = () => {
+      setOpen(null);
+      setJump(null);
+      document.querySelector('[data-bundle-buy]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    window.addEventListener('mg-buy-all-closed', fold);
     window.addEventListener('mg-pay-open', reopen);
-    return () => window.removeEventListener('mg-pay-open', reopen);
+    return () => {
+      window.removeEventListener('mg-buy-all-closed', fold);
+      window.removeEventListener('mg-pay-open', reopen);
+    };
   }, []);
 
   useEffect(() => {

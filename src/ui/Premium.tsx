@@ -544,8 +544,15 @@ export function Premium({
   useEffect(() => {
     if (id !== 'year') return;
     const go = () => {
-      if (!buyAllWanted() || asking || busy) return;
+      if (!buyAllWanted() || busy) return;
       takeBuyAll();
+      // 묶음 확인 창이 열린 채로 카드를 한 번 더 누르면 닫는다 (다른 고민을 볼 수 있게 칸도 접는다 — ResultPage가 듣는다)
+      if (asking) {
+        if (asking.kind !== 'all') return;
+        back();
+        window.dispatchEvent(new Event('mg-buy-all-closed'));
+        return;
+      }
       const all = pay ? offers!.find((o) => o.kind === 'all') : undefined;
       if (!all) return;
       choose(all);
