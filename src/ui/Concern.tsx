@@ -630,6 +630,15 @@ export function ConcernBody({ a, report, id }: { a: SajuAnalysis; report: Report
   return <ConcernView a={a} report={report} id={id} u={u} />;
 }
 
+/** '전체 묶음' 카드의 가격 아래 한 줄 — 지금 묶음으로 살 수 있으면 '구매하기', 아니면 왜 안 되는지 */
+export function BundleCta({ a }: { a: SajuAnalysis }) {
+  const u = useUnlock(sajuKey(a), seasonKey(a));
+  const can = concernOffers(u.ent, 'year').some((o) => o.kind === 'all');
+  if (can) return <span className="mt-1 block font-sans text-cap font-semibold text-accent">구매하기 ›</span>;
+  const allOpen = u.ent.all && isOpen(u.ent, 'year');
+  return <span className="mt-1 block font-sans text-cap font-normal text-sub">{allOpen ? '모두 열려 있어요' : '산 리포트가 있어 하나씩 살 수 있어요'}</span>;
+}
+
 /** 고민 리포트 칸 맨 위 — 내 구매 코드(산 것이 있을 때)와 시안 체험 상자. 궁합·재회에서 산 것도 같은 코드에 쌓인다 */
 export function ConcernTop({ a }: { a: SajuAnalysis }) {
   const u = useUnlock(sajuKey(a), seasonKey(a));

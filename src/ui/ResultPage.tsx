@@ -6,6 +6,7 @@ import { analyze, BRANCHES, pillarHanja, STEMS, type BirthInput, type SajuAnalys
 import { groupOf } from '../engine/tenGods.ts';
 import { clearFreshResult, isFreshResult } from '../lib/freshResult.ts';
 import { track } from '../lib/funnel.ts';
+import { requestBuyAll } from '../lib/buyAll.ts';
 import { STORAGE } from '../lib/storageKeys.ts';
 import { inputToDraft, saveDraft } from '../lib/birthDraft.ts';
 import { encodeInput } from '../lib/share.ts';
@@ -57,6 +58,12 @@ const ConcernBody = lazy(() =>
   import('./Concern.tsx').then(
     (m) => ({ default: m.ConcernBody }),
     () => ({ default: ChunkError }),
+  ),
+);
+const BundleCta = lazy(() =>
+  import('./Concern.tsx').then(
+    (m) => ({ default: m.BundleCta }),
+    () => ({ default: (() => null) as unknown as typeof import('./Concern.tsx').BundleCta }),
   ),
 );
 const ConcernTop = lazy(() =>
@@ -279,20 +286,33 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 /** 고민 리포트 줄 오른쪽의 정가 — config/plans.ts와 같은 값 */
 const priceOf = (id: ConcernId) => (id === 'match' ? `${won(PRICES.partner)}/1명` : won(id === 'year' ? PRICES.year : PRICES.concern));
 
-/** 고민 리포트 칸 맨 위 — 전체 묶음 안내 (결제 버튼은 각 고민 안에) */
-function BundleNote({ a }: { a: SajuAnalysis }) {
+/** 고민 리포트 칸 맨 위 — 전체 묶음 안내. 결제를 파는 동안에는 누르면 신년운세 칸이 펼쳐지고 '전부 구매하기' 확인 창이 바로 열린다 */
+function BundleNote({ a, onBuy }: { a: SajuAnalysis; onBuy?: () => void }) {
   const year = seasonOf(a).title;
   const each = PRICES.concern * 4 + PRICES.year;
-  return (
-    <div className="panel mt-6 flex items-center justify-between gap-4">
+  const body = (
+    <>
       <div className="min-w-0">
         <p className="text-label font-semibold text-ink">전체 묶음</p>
         <p className="mt-0.5 text-cap text-sub">
           이직·진로, 연애·결혼, 돈, 시험·합격과 {year}. 하나씩 사면 {won(each)}이에요. 궁합·재회는 들어 있지 않고 상대마다 {won(PRICES.partner)}이에요.
         </p>
       </div>
-      <p className="shrink-0 font-serif text-title3 font-bold text-ink tabular-nums">{won(PRICES.all)}</p>
-    </div>
+      <p className="shrink-0 text-right font-serif text-title3 font-bold text-ink tabular-nums">
+        {won(PRICES.all)}
+        {onBuy && (
+          <Suspense fallback={null}>
+            <BundleCta a={a} />
+          </Suspense>
+        )}
+      </p>
+    </>
+  );
+  if (!onBuy) return <div className="panel mt-6 flex items-center justify-between gap-4">{body}</div>;
+  return (
+    <button type="button" data-bundle-buy onClick={onBuy} className="panel mt-6 flex w-full items-center justify-between gap-4 text-left transition-colors active:bg-fill">
+      {body}
+    </button>
   );
 }
 
@@ -591,7 +611,18 @@ export default function Result({ input }: { input: BirthInput }) {
           <p className="mx-auto mt-2 max-w-[30em] text-center text-label text-sub">
             고민마다 한 줄 답과 그 이유, 지금 보이는 신호는 무료예요. 좋은 시기·피할 시기와 지금 할 일을 담은 상세 리포트가 유료예요.
           </p>
-          <BundleNote a={a} />
+          <BundleNote
+            a={a}
+            onBuy={
+              PAYWALL_DEMO || !BETA_FREE
+                ? () => {
+                    setOpen('year');
+                    setJump({ id: 'year', n: Date.now() });
+                    requestBuyAll();
+                  }
+                : undefined
+            }
+          />
           {/* 내 구매 코드 — 산 것이 있을 때만 보인다 (결제를 파는 동안) */}
           {(PAYWALL_DEMO || !BETA_FREE) && (
             <div className="mt-5">

@@ -11,6 +11,7 @@
  *  - 결제가 끝나면 그 자리에서 구매 코드를 보여 준다.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { buyAllWanted, takeBuyAll } from '../lib/buyAll.ts';
 import { PAY_LIVE } from '../config/backend.ts';
 import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
@@ -539,6 +540,22 @@ export function Premium({
     setAsking(o);
     setStep(fresh ? 'history' : 'confirm');
   };
+  // 맨 위 '전체 묶음' 카드를 눌러서 왔으면 '전부 구매하기'를 바로 연다 (신년운세 칸에서만)
+  useEffect(() => {
+    if (id !== 'year') return;
+    const go = () => {
+      if (!buyAllWanted() || asking || busy) return;
+      takeBuyAll();
+      const all = pay ? offers!.find((o) => o.kind === 'all') : undefined;
+      if (!all) return;
+      choose(all);
+      // 펼쳐진 칸으로 옮겨 간 뒤(ResultPage의 자리 맞춤이 끝난 뒤) 확인 창이 화면 가운데 오게
+      window.setTimeout(() => document.querySelector('[data-pay-ask]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 700);
+    };
+    go();
+    window.addEventListener('mg-buy-all', go);
+    return () => window.removeEventListener('mg-buy-all', go);
+  });
   const close = () => {
     setAsking(null);
     setStep('confirm');
@@ -628,20 +645,22 @@ export function Premium({
           {done && <PayNotice n={done} />}
           {pay ? (
             asking ? (
-              step === 'history' ? (
-                <History onNew={() => setStep('confirm')} onRestore={() => setStep(onRedeem ? 'redeem' : 'confirm')} onNo={back} />
-              ) : step === 'redeem' && onRedeem ? (
-                <Redeem
-                  open
-                  onRedeem={onRedeem}
-                  onCoupon={onCoupon}
-                  onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
-                  onDone={restored}
-                  onBack={() => setStep(fresh ? 'history' : 'confirm')}
-                />
-              ) : (
-                <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && onRedeem ? () => setStep('redeem') : undefined} />
-              )
+              <div data-pay-ask>
+                {step === 'history' ? (
+                  <History onNew={() => setStep('confirm')} onRestore={() => setStep(onRedeem ? 'redeem' : 'confirm')} onNo={back} />
+                ) : step === 'redeem' && onRedeem ? (
+                  <Redeem
+                    open
+                    onRedeem={onRedeem}
+                    onCoupon={onCoupon}
+                    onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
+                    onDone={restored}
+                    onBack={() => setStep(fresh ? 'history' : 'confirm')}
+                  />
+                ) : (
+                  <Confirm o={asking} what={asking.kind === 'all' ? '전체 묶음 — 고민 리포트 4개와 신년운세' : (what ?? title)} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && onRedeem ? () => setStep('redeem') : undefined} />
+                )}
+              </div>
             ) : (
               <div className="mt-4 space-y-3">
                 {offers!.map((o, i) => (
