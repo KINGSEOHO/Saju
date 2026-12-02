@@ -380,6 +380,8 @@ export interface YongsinAnalysis {
   eokbuCase: EokbuCase;
   johu: { stems: number[]; element: Element | null; urgent: boolean; reason: string };
   special: string | null;
+  /** 종격은 아니지만 한쪽으로 거의 쏠려 '따른다'로도 읽히는 사주 — 그렇게 볼 때의 용신. 운 점수에는 반만 섞는다 */
+  leaning: { name: string; element: Element } | null;
   reasoning: string[];
   /** 결론의 확실성 */
   confidence: '높음' | '보통' | '낮음';
@@ -509,10 +511,18 @@ export function analyzeYongsin(n: NatalChars, el: ElementAnalysis, st: StrengthA
   } else if (urgent && johuEl && johuEl !== eokbu) {
     const conflict = controls(johuEl, eokbu) || controls(eokbu, johuEl);
     const extreme = winter ? el.percent.fire < 5 || el.percent.water >= 35 : el.percent.water < 5 || el.percent.fire >= 35;
-    if (!conflict || extreme) {
+    // 일간의 힘이 한쪽으로 크게 쏠린 사주는 힘의 균형(억부)이 더 급하다 — 계절이 극단적이지 않으면 조후는 보조로만 쓴다
+    const lopsided = st.score < 36 || st.score > 62;
+    if (lopsided && !extreme) {
+      secondary = johuEl;
+      reasoning.push(
+        `일간의 힘이 한쪽으로 크게 쏠려 있어(${st.score.toFixed(0)}%) 힘의 균형을 맞추는 억부용신 ${josa(ELEMENT_KO[eokbu], '을/를')} 먼저 써요. 계절을 고르게 하는 조후 ${josa(ELEMENT_KO[johuEl], '은/는')} 보조로 보고, 운 평가는 억부 60%·조후 40%로 섞어요.`,
+      );
+    } else if (!conflict || extreme) {
       method = '조후';
       yongsin = johuEl;
-      secondary = conflict ? eokbu : null;
+      // 조후를 앞세워도 억부를 버리지 않는다 — 운 평가에 40%는 남긴다
+      secondary = eokbu;
       reasoning.push(
         conflict
           ? `계절 편중이 극심해(${winter ? '한랭' : '조열'}) 조후 ${josa(ELEMENT_KO[johuEl], '을/를')} 최종 용신으로 봐요. 다만 억부용신 ${josa(ELEMENT_KO[eokbu], '과/와')} 서로 극하는 관계라, 운 평가는 조후 60%·억부 40%로 혼합했어요.`
@@ -545,9 +555,32 @@ export function analyzeYongsin(n: NatalChars, el: ElementAnalysis, st: StrengthA
     elementScore[e] = sec === null ? main : main * 0.6 + sec * 0.4;
   }
 
+  // 종격까지는 아니지만 한쪽으로 거의 쏠린 사주(가종) — '돕는다'와 '따른다' 두 읽기가 다 가능해 운 점수를 반씩 섞는다.
+  // 어느 쪽이 맞는지 원국만으로는 정하기 어려워, 한쪽으로 단정해서 좋은 해·나쁜 해를 말하지 않으려는 것이다.
+  let leaning: YongsinAnalysis['leaning'] = null;
+  if (!special) {
+    const opp: [TenGodGroup, number][] = [['관성', gp['관성']], ['식상', gp['식상']], ['재성', gp['재성']]];
+    opp.sort((a, b) => b[1] - a[1]);
+    const follow =
+      st.score < 22 && !st.roots.some((r) => r.strength === '강') && gp['인성'] < 12
+        ? { name: '따르는 사주(종격)', element: E(opp[0][0]) }
+        : st.supportExcl >= 72 && gp['관성'] < 10
+          ? { name: '한 기운으로 뭉친 사주(종왕·종강)', element: gp['인성'] > gp['비겁'] ? E('인성') : E('비겁') }
+          : null;
+    if (follow) {
+      const fr = rolesFor(follow.element);
+      for (const e of ELEMENTS) elementScore[e] = elementScore[e] * 0.5 + ROLE_SCORE[fr[e]] * 0.5;
+      leaning = follow;
+      confidence = '낮음';
+      reasoning.push(
+        `일간의 힘이 한쪽으로 거의 쏠려 있어 ${follow.name}로 읽을 여지도 있어요. 그 경우 용신은 ${josa(ELEMENT_KO[follow.element], '이에요/예요')}. 어느 쪽인지 원국만으로 정하기 어려워 운 점수는 두 읽기를 반씩 섞었어요.`,
+      );
+    }
+  }
+
   return {
     yongsin, heesin, gisin, gusin, hansin, roles, elementScore, method, eokbu, eokbuReason, eokbuCase,
     johu: { stems: jStems, element: johuEl, urgent, reason: johuReason },
-    special, reasoning, confidence,
+    special, leaning, reasoning, confidence,
   };
 }

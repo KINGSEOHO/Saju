@@ -122,6 +122,10 @@ export function generateReport(a: SajuAnalysis): Report {
     }
   }
   for (const w of a.warnings) if (w.kind !== 'unknownTime') confidenceNotes.push(w.message);
+  if (a.yongsin.leaning)
+    confidenceNotes.push(
+      `기운이 한쪽으로 크게 쏠린 사주라 두 가지로 읽혀요. 약한 쪽을 돕는다고 보면 ${josa(elKo(a.yongsin.yongsin), '이/가')}, 센 흐름을 따른다고 보면 ${josa(elKo(a.yongsin.leaning.element), '이/가')} 필요한 기운이에요. 그래서 해마다의 좋고 나쁨은 한쪽으로 단정하지 않고 두 읽기를 섞어 냈어요.`,
+    );
   if (a.yongsin.confidence === '낮음')
     confidenceNotes.push('용신 판단의 확실성이 낮은 명식이에요(중화 또는 억부·조후 충돌). 운의 길흉 점수는 참고용으로 보세요.');
 

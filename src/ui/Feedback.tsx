@@ -4,7 +4,7 @@ import { GiftBox } from './PurchaseCode.tsx';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { BUSINESS } from '../config/business.ts';
 import type { SajuAnalysis } from '../engine/index.ts';
-import { chartMeta, flushQueue, send, sessionId } from '../lib/api.ts';
+import { chartMeta, flushQueue, ratingMeta, send, sessionId } from '../lib/api.ts';
 import type { SectionId } from '../report/generate.ts';
 
 const ACC_LABELS = ['전혀 안 맞음', '별로', '반반', '대체로 맞음', '소름 돋게 맞음'];
@@ -45,7 +45,7 @@ export function SectionRating({ a, section, question = '이 풀이, 실제 당�
   async function submit(r: number, c?: string) {
     setRating(r);
     setState('sending');
-    const res = await send('feedback', { sessionId: sessionId(), section, rating: r, comment: c ?? null, meta: chartMeta(a) });
+    const res = await send('feedback', { sessionId: sessionId(), section, rating: r, comment: c ?? null, meta: ratingMeta(a) });
     setState(res);
   }
 
@@ -145,7 +145,7 @@ function Consents({ consent, setConsent, adult, setAdult, extra }: { consent: bo
       <dl className="ml-8 space-y-1 border-l border-line pl-3 text-micro leading-relaxed text-sub">
         <div>
           <dt className="inline font-semibold">항목</dt>{' '}
-          <dd className="inline">점수·적은 글, 무작위 기기 식별값, 이름 없는 요약(성별·연령대·MBTI·직업 분야). 이름·생년월일·출생 시각은 받지 않아요.</dd>
+          <dd className="inline">점수·적은 글, 무작위 기기 식별값, 이름 없는 요약(성별·연령대·MBTI·직업 분야, 그리고 풀이를 고치는 데 쓰는 사주 유형 — 신강약·용신·판정의 확실성·태어난 시간을 아는지). 이름·생년월일·출생 시각은 받지 않아요.</dd>
         </div>
         <div>
           <dt className="inline font-semibold">목적</dt> <dd className="inline">풀이 정확도 개선과 문의 응대, (공개에 동의하면) 후기 게시</dd>
@@ -237,7 +237,7 @@ function ReviewTab({ a }: { a: SajuAnalysis }) {
       features: [],
       compare: null,
       public: publicOk && !!text.trim(),
-      meta: chartMeta(a),
+      meta: ratingMeta(a),
     });
     if (r === 'rejected') {
       setState('idle');

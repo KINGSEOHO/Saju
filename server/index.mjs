@@ -80,7 +80,7 @@ const TOPICS = new Set(['wrong', 'bug', 'idea', 'other']);
 const FUNNEL_TYPES = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 const EVENT_TYPES = new Set(['share', 'print', 'premium_interest', 'pay_back', 'pay_cancel', 'pay_fail', ...FUNNEL_TYPES]);
 // 사주 값(일간·신강약·용신 등)은 2026-11-30부터 받지 않는다
-const CHART_KEYS = ['gender', 'ageGroup', 'mbti', 'jobCat'];
+const CHART_KEYS = ['gender', 'ageGroup', 'mbti', 'jobCat', 'strength', 'yongsin', 'confidence', 'timeKnown'];
 // 단계별 측정(이벤트)용 — 어느 고민 · 고른 선택지 · 금액
 const META_KEYS = [...CHART_KEYS, 'item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content'];
 

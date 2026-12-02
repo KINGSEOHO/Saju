@@ -102,12 +102,16 @@ function sheetFor(kind) {
 }
 
 // 2026-11-30부터 받지 않는 사주 값 — 열은 예전 행 위치 때문에 남겨 두고 비워 둔다 (예전 사이트·밀린 전송에서 와도 버림)
-var DROPPED = ['dayStem', 'dayPillar', 'strength', 'gyeokguk', 'yongsin', 'yongsinMethod', 'confidence', 'timeKnown', 'calendar'];
+var DROPPED = ['dayStem', 'dayPillar', 'gyeokguk', 'yongsinMethod', 'calendar'];
+// 정확도 평가·후기에만 받는 사주 유형 (2026-12 다시 받음) — 이벤트·의견에서 오면 버린다
+var RATING_ONLY = ['strength', 'yongsin', 'confidence', 'timeKnown'];
 
-function metaCells(m) {
+function metaCells(m, kind) {
   m = m && typeof m === 'object' ? m : {};
+  var rating = kind === 'feedback' || kind === 'reviews';
   return META.map(function (k) {
     if (DROPPED.indexOf(k[0]) >= 0) return '';
+    if (!rating && RATING_ONLY.indexOf(k[0]) >= 0) return '';
     var v = m[k[0]];
     return typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' ? safe(v, 32) : '';
   });
@@ -145,7 +149,7 @@ function doPost(e) {
     } else {
       return json({ error: 'unknown kind' });
     }
-    sheetFor(b.kind).appendRow(row.concat(metaCells(b.meta)));
+    sheetFor(b.kind).appendRow(row.concat(metaCells(b.meta, b.kind)));
     return json({ ok: true });
   } catch (err) {
     return json({ error: String(err) });

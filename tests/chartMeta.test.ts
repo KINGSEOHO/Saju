@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/engine/index.ts';
-import { chartMeta } from '../src/lib/api.ts';
+import { chartMeta, ratingMeta } from '../src/lib/api.ts';
 
 describe('후기·의견에 함께 남기는 요약', () => {
   it('성별·연령대·MBTI·직업 분야만 보내고 사주 값은 보내지 않아요', () => {
@@ -8,5 +8,8 @@ describe('후기·의견에 함께 남기는 요약', () => {
     const m = chartMeta(a);
     expect(Object.keys(m).sort()).toEqual(['ageGroup', 'gender', 'jobCat', 'mbti']);
     expect(m).toMatchObject({ gender: 'female', ageGroup: 30, mbti: 'INFJ' });
+    // 정확도 평가에는 시행일(2026-12-09)부터 사주 유형 4가지만 더 붙어요 — 일간·일주·격국은 없어요
+    expect(Object.keys(ratingMeta(a, Date.UTC(2026, 11, 8))).sort()).toEqual(['ageGroup', 'gender', 'jobCat', 'mbti']);
+    expect(Object.keys(ratingMeta(a, Date.UTC(2026, 11, 9))).sort()).toEqual(['ageGroup', 'confidence', 'gender', 'jobCat', 'mbti', 'strength', 'timeKnown', 'yongsin']);
   });
 });

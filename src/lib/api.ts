@@ -27,8 +27,8 @@ export function sessionId(): string {
 }
 
 /**
- * 후기·의견에 함께 남기는 이름 없는 요약 — 마케팅에 쓰는 성별·연령대·MBTI·직업 분야만 (2026-11-30부터).
- * 일간·일주·신강약·격국·용신 같은 사주 값과 생년월일·시각·이름은 보내지 않는다.
+ * 후기·의견에 함께 남기는 이름 없는 요약 — 성별·연령대·MBTI·직업 분야.
+ * 일간·일주·격국 같은 사주 값과 생년월일·시각·이름은 보내지 않는다.
  */
 export function chartMeta(a: SajuAnalysis) {
   return {
@@ -38,6 +38,18 @@ export function chartMeta(a: SajuAnalysis) {
     mbti: parseMbti(a.input.mbti) ?? '',
     jobCat: a.input.job ? matchJob(a.input.job).id : '',
   };
+}
+
+const RATING_META_FROM = Date.UTC(2026, 11, 8, 15);
+
+/**
+ * 정확도 평가(섹션 평가·후기)에만 더 붙이는 사주 유형 4가지 — 어떤 유형에서 풀이가 어긋나는지 찾아 엔진을 고치려고 (2026-12 다시 받음).
+ * 신강약 · 용신 · 판정의 확실성 · 태어난 시간을 아는지. 일간·일주·격국은 받지 않고, 방문·결제 기록에는 붙이지 않는다.
+ */
+export function ratingMeta(a: SajuAnalysis, now = Date.now()) {
+  // 개인정보처리방침에 적은 시행일(2026-12-09, 한국 시각)부터
+  if (now < RATING_META_FROM) return chartMeta(a);
+  return { ...chartMeta(a), strength: a.strength.level, yongsin: a.yongsin.yongsin, confidence: a.yongsin.confidence, timeKnown: a.pillars.timeKnown };
 }
 
 type Kind = 'feedback' | 'reviews' | 'opinions' | 'events';
