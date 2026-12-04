@@ -17,4 +17,5 @@ export const TOSS_SKU = {
   year: ENV.VITE_TOSS_SKU_YEAR || 'year',
   all: ENV.VITE_TOSS_SKU_ALL || 'all',
   partner: ENV.VITE_TOSS_SKU_PARTNER || 'partner',
+  cards: ENV.VITE_TOSS_SKU_CARDS || 'cards',
 };

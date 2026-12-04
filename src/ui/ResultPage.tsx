@@ -1,12 +1,14 @@
 /** 결과 화면 — 사주 계산·풀이 엔진과 함께 따로 불러온다 (첫 화면을 가볍게) */
 import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BETA_FREE, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
+import { BETA_FREE, CARDS_LOCK, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
+import { useAccount } from '../lib/account.ts';
+import { entOf, sajuKey } from '../lib/entitlements.ts';
 import { EventGate } from './PurchaseCode.tsx';
 import { analyze, BRANCHES, pillarHanja, STEMS, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { groupOf } from '../engine/tenGods.ts';
 import { clearFreshResult, isFreshResult } from '../lib/freshResult.ts';
-import { track } from '../lib/funnel.ts';
+import { setFunnelAge, track } from '../lib/funnel.ts';
 import { requestBuyAll } from '../lib/buyAll.ts';
 import { STORAGE } from '../lib/storageKeys.ts';
 import { inputToDraft, saveDraft } from '../lib/birthDraft.ts';
@@ -16,7 +18,7 @@ import { crossReport } from '../report/cross.ts';
 import { generateReport, type Report } from '../report/generate.ts';
 import { AXES, sajuAxes } from '../report/mbti.ts';
 import { readLuck } from '../report/luckReading.ts';
-import { seasonOf } from '../report/season.ts';
+import { seasonKey, seasonOf } from '../report/season.ts';
 import { elWord, LEVEL_PLAIN } from '../report/plain.ts';
 import { DECADE_THEME } from '../report/storyKb.ts';
 import { ElementsPanel, InteractionsPanel, StrengthPanel } from './Analysis.tsx';
@@ -78,6 +80,12 @@ const MatchPanel = lazy(() =>
     () => ({ default: ChunkError }),
   ),
 );
+const CardsGate = lazy(() =>
+  import('./CardsGate.tsx').then(
+    (m) => ({ default: m.CardsGate }),
+    () => ({ default: ChunkError as unknown as typeof import('./CardsGate.tsx').CardsGate }),
+  ),
+);
 const CrossTabs = lazy(() =>
   import('./CrossTabs.tsx').then(
     (m) => ({ default: m.CrossTabs }),
@@ -103,16 +111,29 @@ function Loading({ children }: { children: ReactNode }) {
   return <p className="py-6 text-ui text-sub">{children}</p>;
 }
 
-/** onConcern — 풀이 끝의 '그래서 언제?' 카드가 고민 리포트의 그 고민을 연다 */
-function DetailContent({ id, a, report, onConcern }: { id: Sec; a: SajuAnalysis; report: Report; onConcern: (c: ConcernId) => void }) {
+/** 결제를 팔 때 앞부분만 무료인 카드 — 풀이 리포트는 전부 무료, 인생 웹툰은 1화만 무료 */
+const GATED: Sec[] = ['luck', 'webtoon', 'mbti', 'job', 'cross', 'detail', 'chart'];
+
+/**
+ * onConcern — 풀이 끝의 '그래서 언제?' 카드가 고민 리포트의 그 고민을 연다.
+ * locked — 카드가 잠겼을 때: 무료 앞부분 뒤에 '카드 전부 열기' 상자를 놓고, 나머지는 그리지 않는다.
+ *   그 창에서는 고민 리포트(3,900원) 안내를 함께 보이지 않는다 — 값이 다른 두 버튼이 한 화면에 놓이지 않게.
+ */
+function DetailContent({ id, a, report, onConcern, locked }: { id: Sec; a: SajuAnalysis; report: Report; onConcern: (c: ConcernId) => void; locked: boolean }) {
+  const gate =
+    locked && GATED.includes(id) ? (
+      <Suspense fallback={null}>
+        <CardsGate a={a} card={id} />
+      </Suspense>
+    ) : undefined;
   switch (id) {
     case 'report':
       return <ReportView a={a} onConcern={onConcern} />;
     case 'luck':
       return (
         <>
-          <LuckPanel a={a} />
-          <ConcernBridge a={a} report={report} id="year" lead={seasonOf(a).newYear ? `${seasonOf(a).year}년은 어떤 해일까요?` : '올해 남은 달은 어떻게 보내면 좋을까요?'} onGo={onConcern} />
+          <LuckPanel a={a} gate={gate} />
+          {!gate && <ConcernBridge a={a} report={report} id="year" lead={seasonOf(a).newYear ? `${seasonOf(a).year}년은 어떤 해일까요?` : '올해 남은 달은 어떻게 보내면 좋을까요?'} onGo={onConcern} />}
         </>
       );
     case 'cross':
@@ -120,30 +141,30 @@ function DetailContent({ id, a, report, onConcern }: { id: Sec; a: SajuAnalysis;
     case 'job':
       return (
         <Suspense fallback={<Loading>교차 분석을 계산하는 중…</Loading>}>
-          <CrossTabs a={a} report={report} tab={id} />
-          {id === 'mbti' && <ConcernBridge a={a} report={report} id="match" lead="그 사람과는 얼마나 잘 맞을까요?" onGo={onConcern} />}
-          {id === 'job' && <ConcernBridge a={a} report={report} id="career" lead="그래서 지금 옮겨도 될까요?" onGo={onConcern} />}
+          <CrossTabs a={a} report={report} tab={id} gate={gate} />
+          {!gate && id === 'mbti' && <ConcernBridge a={a} report={report} id="match" lead="그 사람과는 얼마나 잘 맞을까요?" onGo={onConcern} />}
+          {!gate && id === 'job' && <ConcernBridge a={a} report={report} id="career" lead="그래서 지금 옮겨도 될까요?" onGo={onConcern} />}
         </Suspense>
       );
     case 'webtoon':
       return (
         <Suspense fallback={<Loading>웹툰을 그리는 중…</Loading>}>
-          <WebtoonPanel a={a} report={report} />
+          <WebtoonPanel a={a} report={report} gate={gate} />
         </Suspense>
       );
     case 'chart':
       return (
         <>
-          <Manseryeok a={a} />
+          <Manseryeok a={a} gate={gate} />
           <Glossary />
         </>
       );
     case 'detail':
       return (
         <div className="space-y-14">
-          <ElementsPanel a={a} />
-          <StrengthPanel a={a} />
-          <InteractionsPanel a={a} />
+          <ElementsPanel a={a} gate={gate} />
+          {!gate && <StrengthPanel a={a} />}
+          {!gate && <InteractionsPanel a={a} />}
         </div>
       );
   }
@@ -325,6 +346,8 @@ export default function Result({ input }: { input: BirthInput }) {
       return { error: e instanceof Error ? e.message : String(e) };
     }
   }, [input, now]);
+  /** 이 기기(계정)의 구매 기록 — 카드가 열렸는지 본다 */
+  const acct = useAccount();
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<RowId | null>(null);
   /** 아래에서 올라온 풀이 창에 띄운 세부 풀이 */
@@ -369,7 +392,10 @@ export default function Result({ input }: { input: BirthInput }) {
 
   useEffect(() => {
     // 사주 값(일간 등)은 보내지 않는다 (2026-11-30부터)
-    if ('a' in result) track('analyze', { gender: input.gender }, false);
+    if (!('a' in result)) return;
+    // 2026-12-04부터 결과 화면의 기록에 연령대(10살 단위)를 붙인다 — 생년월일은 보내지 않는다
+    setFunnelAge(result.a.age);
+    track('analyze', { gender: input.gender }, false);
   }, [result, input.gender]);
   // 고민 리포트를 펼치면 (줄을 누르든, 결론 아래 지름길이나 세부 풀이의 안내로 오든) 그 고민을 한 번 센다
   useEffect(() => {
@@ -408,6 +434,10 @@ export default function Result({ input }: { input: BirthInput }) {
   }
   const a = result.a;
   const p = a.pillars;
+  /** 카드가 잠겼는지 — 결제를 팔 때만, '카드 전부 열기'를 샀거나 다른 리포트를 하나라도 산 사람에게는 열려 있다 */
+  const cardsLocked = CARDS_LOCK && !entOf(acct.purchases, sajuKey(a), seasonKey(a)).cards;
+  /** 카드 귀퉁이 표시 (결제를 팔 때만) */
+  const badgeOf = (id: Sec) => (!CARDS_LOCK ? undefined : id === 'report' ? '무료' : !cardsLocked ? '열림' : id === 'webtoon' ? '1화 무료' : '미리보기');
   if (intro) return <Analyzing a={a} onDone={() => setIntro(false)} />;
   const toggle = (id: RowId) => {
     setOpen((cur) => (cur === id ? null : id));
@@ -545,7 +575,7 @@ export default function Result({ input }: { input: BirthInput }) {
             </h2>
             <p className="mt-1 text-center text-label text-sub">한 번 누르면 뒤집히고, 한 번 더 누르면 풀이가 열려요.</p>
             <div className="mt-6">
-              <DetailCards items={DETAILS.map((d) => ({ id: d.id, title: d.title, line: cardLine[d.id] }))} onOpen={(id) => openSection(id as Sec)} />
+              <DetailCards items={DETAILS.map((d) => ({ id: d.id, title: d.title, line: cardLine[d.id], badge: badgeOf(d.id) }))} onOpen={(id) => openSection(id as Sec)} />
             </div>
           </section>
 
@@ -586,23 +616,26 @@ export default function Result({ input }: { input: BirthInput }) {
                 이번 달 운세 <span className="font-normal text-sub">· {month.label.title}</span>
               </p>
               <h3 className="mt-2 text-title3 text-ink">{month.r.headline}</h3>
-              <dl className="mt-4 space-y-3 text-ui text-ink-2">
-                <div className="flex gap-3">
-                  <dt className="tag-pos mt-0.5 h-fit">좋아요</dt>
-                  <dd>
-                    <Gloss text={month.r.good[0]} />
-                  </dd>
-                </div>
-                <div className="flex gap-3">
-                  <dt className="tag-neg mt-0.5 h-fit">조심</dt>
-                  <dd>
-                    <Gloss text={month.r.caution[0]} />
-                  </dd>
-                </div>
-              </dl>
+              {/* 이번 달 할 일·피할 일은 '카드 전부 열기'에 들어 있다 — 잠긴 동안에는 제목만 */}
+              {!cardsLocked && (
+                <dl className="mt-4 space-y-3 text-ui text-ink-2">
+                  <div className="flex gap-3">
+                    <dt className="tag-pos mt-0.5 h-fit">좋아요</dt>
+                    <dd>
+                      <Gloss text={month.r.good[0]} />
+                    </dd>
+                  </div>
+                  <div className="flex gap-3">
+                    <dt className="tag-neg mt-0.5 h-fit">조심</dt>
+                    <dd>
+                      <Gloss text={month.r.caution[0]} />
+                    </dd>
+                  </div>
+                </dl>
+              )}
               <SwitchNote a={a} w={month.w} />
               <button type="button" className="link tap no-print mt-4 text-label" onClick={() => openSection('luck')}>
-                월별 풀이 전체 보기
+                {cardsLocked ? '이번 달 풀이 보기' : '월별 풀이 전체 보기'}
               </button>
             </section>
           )}
@@ -700,7 +733,7 @@ export default function Result({ input }: { input: BirthInput }) {
       {DETAILS.filter((d) => d.id === sheet).map((d) => (
         <Sheet key={d.id} kicker="세부 풀이" title={d.title} onClose={() => popSheetState() || setSheet(null)} onGone={() => setSheet(null)}>
           <ErrorBoundary inline resetKey={d.id}>
-            <DetailContent id={d.id} a={a} report={report} onConcern={openSection} />
+            <DetailContent id={d.id} a={a} report={report} onConcern={openSection} locked={cardsLocked} />
           </ErrorBoundary>
         </Sheet>
       ))}

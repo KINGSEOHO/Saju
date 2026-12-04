@@ -11,6 +11,7 @@ import type { Report } from '../report/generate.ts';
 import { ExtrasForm } from './Cross.tsx';
 import { SectionRating } from './Feedback.tsx';
 import { Chevron, scrollMotion, scrollToStart, SectionTitle } from './common.tsx';
+import { track as funnel } from '../lib/funnel.ts';
 
 const TABS: { id: EpisodeId; no: number; label: string }[] = [
   { id: 'persona', no: 1, label: '나라는 사람' },
@@ -58,7 +59,7 @@ ${body}
  * 컷을 한 장씩 옆으로 넘겨 보는 카드 — 손가락으로 밀거나 화살표 버튼·키보드로 넘긴다.
  * 모든 컷이 화면(DOM)에 그려져 있어 이미지 저장은 그대로 된다.
  */
-function Carousel({ count, children, last, onLast }: { count: number; children: ReactNode; last: string | null; onLast: () => void }) {
+function Carousel({ count, children, last, onLast, onEnd }: { count: number; children: ReactNode; last: string | null; onLast: () => void; /** 마지막 컷에 닿았을 때 */ onEnd?: () => void }) {
   const track = useRef<HTMLDivElement>(null);
   const [cur, setCur] = useState(0);
   const go = (i: number) => {
@@ -69,7 +70,10 @@ function Carousel({ count, children, last, onLast }: { count: number; children: 
   };
   const onScroll = () => {
     const el = track.current;
-    if (el) setCur(Math.round(el.scrollLeft / el.clientWidth));
+    if (!el) return;
+    const n = Math.round(el.scrollLeft / el.clientWidth);
+    if (n !== cur && n >= count - 1) onEnd?.();
+    setCur(n);
   };
   const end = cur >= count - 1;
   return (
@@ -126,11 +130,18 @@ function panelLabel(p: Panel): string {
   return [p.cover?.title, p.cap, ...talk].filter(Boolean).join(' / ') || p.title;
 }
 
-export function WebtoonPanel({ a, report }: { a: SajuAnalysis; report: Report }) {
+/** gate — 카드가 잠겼을 때 2~4화 자리에 놓을 결제 상자 (1화는 늘 무료). 있으면 2~4화의 컷은 그리지 않는다 */
+export function WebtoonPanel({ a, report, gate }: { a: SajuAnalysis; report: Report; gate?: ReactNode }) {
   const x = useMemo(() => crossReport(a, report), [a, report]);
   const list = useMemo(() => episodes(a, x), [a, x]);
   const [id, setId] = useState<EpisodeId>('persona');
-  const comic = list.find((c) => c.id === id) ?? null;
+  /** 잠긴 회차 — 1화(persona)만 무료 */
+  const sealed = !!gate && id !== 'persona';
+  const comic = sealed ? null : (list.find((c) => c.id === id) ?? null);
+  // 어느 회차를 열었는지 (회차 번호만)
+  useEffect(() => {
+    funnel('toon_ep', { item: `ep${TABS.findIndex((t) => t.id === id) + 1}` });
+  }, [id]);
   const [notes, setNotes] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
@@ -217,20 +228,22 @@ export function WebtoonPanel({ a, report }: { a: SajuAnalysis; report: Report })
             <button key={t.id} type="button" role="tab" aria-selected={id === t.id} onClick={() => choose(t.id)} className={`seg-item px-1 py-2 ${id === t.id ? 'seg-on' : ''}`}>
               <span className="block text-micro font-semibold">{t.no}화</span>
               <span className="block text-[13px] leading-tight">{t.label}</span>
-              {locked && <span className="mt-0.5 block text-[11px] font-normal text-sub">MBTI 필요</span>}
+              {locked && !gate && <span className="mt-0.5 block text-[11px] font-normal text-sub">MBTI 필요</span>}
+              {gate && <span className="mt-0.5 block text-[11px] font-normal text-sub">{t.id === 'persona' ? '무료' : '잠김'}</span>}
             </button>
           );
         })}
       </div>
 
-      {id === 'work' && !hasJob && (
+      {sealed && gate}
+      {!sealed && id === 'work' && !hasJob && (
         <div className="no-print panel mt-6">
           <p className="mb-4 text-ui font-semibold text-ink">직업을 알려 주면, 내 일터와 내 직업 이야기로 2화를 다시 그려 드려요.</p>
           <ExtrasForm input={a.input} focus="job" />
         </div>
       )}
 
-      {!comic ? (
+      {sealed ? null : !comic ? (
         <div className="panel mt-6">
           <p className="text-title3 font-serif font-bold text-ink">4화는 MBTI를 알려 주면 열려요</p>
           <p className="mt-1 text-label text-sub">MBTI(겉)와 사주(속)가 같은 축과 다른 축을 장면으로 비교하고, 강점·약점·개운법을 그려 드려요.</p>
@@ -246,7 +259,7 @@ export function WebtoonPanel({ a, report }: { a: SajuAnalysis; report: Report })
               <h3 className="mt-1 text-title2 text-ink">{comic.title}</h3>
               <p className="mt-1 text-label text-sub">{comic.subtitle}</p>
             </div>
-            <Carousel key={key} count={comic.beats.length} last={nextTab ? `${nextTab.no}화 · ${nextTab.label}` : null} onLast={goNext}>
+            <Carousel key={key} count={comic.beats.length} last={nextTab ? `${nextTab.no}화 · ${nextTab.label}` : null} onLast={goNext} onEnd={() => funnel('toon_end', { item: `ep${comic.no}` })}>
               {comic.beats.map((b, i) => (
                 <figure key={`${comic.id}-${i}`} className="m-0">
                   <div className="overflow-hidden sm:rounded-md">{isText(b) ? <TextBeatArt b={b} /> : <PanelArt p={b} label={panelLabel(b)} />}</div>

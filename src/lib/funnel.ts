@@ -5,6 +5,8 @@
  * 보내는 것: 단계 이름 · 어느 고민인지(item) · 고른 선택지(offer) · 금액(amount) · 이 기기의 무작위 번호(sessionId),
  * 보낸 시각(lib/api.ts가 붙이는 meta.at — 다시 보낸 기록의 날짜를 맞추려고),
  * 그리고 2026-12-01부터 들어온 경로(lib/source.ts — 주소 꼬리표·앱 종류·넘어온 사이트 도메인)뿐.
+ * 2026-12-04부터 결과 화면에서 남기는 기록에는 연령대(만 나이를 10살 단위로 묶은 값)도 붙인다 — 생년월일은 보내지 않는다.
+ * 카드·질문·웹툰을 어디까지 봤는지도 같은 방식으로 남긴다 (PLAY_EVENTS).
  * 이름·생년월일·출생 시각·상대 정보는 보내지 않는다.
  * 같은 단계·같은 항목은 한 번 방문(탭)에 한 번만 센다 — 펼쳤다 접었다 해도 한 번.
  * 시안(PAYWALL_DEMO)에서는 어디에도 보내지 않고, 이 기기 안에만 남겨 시안 상자에서 확인한다.
@@ -14,12 +16,18 @@ import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
-export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop;
+export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop | Play;
+/**
+ * 무료 화면을 어디까지 즐겼는지 — 질문에 답함(hit_answer: 몇 번째 · 답) · 카드 뒤집음(card_flip) · 카드 풀이 엶(card_open) ·
+ * 웹툰 회차 엶(toon_ep) · 그 회차의 마지막 컷까지 봄(toon_end). 단계별 표에는 넣지 않는다.
+ */
+export type Play = 'hit_answer' | 'card_flip' | 'card_open' | 'toon_ep' | 'toon_end';
+export const PLAY_EVENTS: Play[] = ['hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
 /** 결제 버튼을 누른 뒤 빠져나간 경우 — 금액 확인 창을 결제 전에 닫음(pay_back) · 결제창을 닫음(pay_cancel) · 결제나 확인이 안 됨(pay_fail). 단계별 표에는 넣지 않고 따로 센다 */
 export type Drop = 'pay_back' | 'pay_cancel' | 'pay_fail';
 export const DROP_EVENTS: Drop[] = ['pay_back', 'pay_cancel', 'pay_fail'];
 /** 서버·시트가 받는 이벤트 종류 (docs/google-apps-script.gs, server/index.mjs와 같게) */
-export const FUNNEL_EVENTS: Exclude<Step, Drop>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
+export const FUNNEL_EVENTS: Exclude<Step, Drop | Play>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 
 export type FunnelMeta = Record<string, string | number | boolean>;
 
@@ -27,6 +35,12 @@ export interface FunnelLogItem {
   step: Step;
   meta: FunnelMeta;
   at: number;
+}
+
+/** 결과 화면이 알려 준 연령대 (10살 단위) — 그 뒤의 기록에 붙인다. 픽셀에는 보내지 않는다 */
+let ageGroup: number | null = null;
+export function setFunnelAge(age: number | null): void {
+  ageGroup = age === null ? null : Math.floor(age / 10) * 10;
 }
 
 const SENT_KEY = 'mg_funnel_sent';
@@ -58,9 +72,10 @@ function seen(key: string): boolean {
  * 실패해도 화면에는 아무 영향이 없다.
  */
 export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
-  const key = [step, meta.item, meta.offer].filter((x) => x !== undefined && x !== '').join(':');
+  const key = [step, meta.item, meta.offer, meta.card].filter((x) => x !== undefined && x !== '').join(':');
   if (once && seen(key)) return;
   pixel(step, meta);
+  if (ageGroup !== null) meta = { ...meta, ageGroup };
   if (PAYWALL_DEMO) {
     const item = { step, meta, at: Date.now() };
     memLog.push(item);
@@ -111,6 +126,11 @@ export const STEP_LABEL: Record<Step, string> = {
   pay_back: '확인 창 닫음',
   pay_cancel: '결제창 닫음',
   pay_fail: '결제 안 됨',
+  hit_answer: '질문에 답함',
+  card_flip: '카드 뒤집음',
+  card_open: '카드 풀이 엶',
+  toon_ep: '웹툰 회차 엶',
+  toon_end: '웹툰 마지막 컷',
 };
 
 export const ITEM_LABEL: Record<string, string> = {
@@ -122,4 +142,5 @@ export const ITEM_LABEL: Record<string, string> = {
   match: '궁합·재회',
   compat: '궁합',
   reunion: '재회',
+  cards: '카드 전부 열기',
 };

@@ -19,7 +19,7 @@ import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
 import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult, type PayMethod, type PayResult, type RedeemResult } from '../lib/account.ts';
 import { loadBuyer, rememberBuyer } from '../lib/buyerMemo.ts';
 import { entOf, purchaseOf, type Offer, type SeasonKey } from '../lib/entitlements.ts';
-import { track } from '../lib/funnel.ts';
+import { track, type FunnelMeta } from '../lib/funnel.ts';
 import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
 
@@ -501,8 +501,11 @@ export function Premium({
   teaser,
   lead = false,
   onSample,
+  cards,
   children,
 }: {
+  /** '카드 전부 열기' 상자로 그린다 — card: 어느 카드에서 봤는지(측정용), lead: 상자 제목 */
+  cards?: { card: string; lead: string };
   /** 지어낸 인물의 견본 리포트 열기 — 있으면 결제 버튼 아래에 '견본 보기'를 둔다 */
   onSample?: () => void;
   /** 그 칸의 맨 위에 올 때 — 위쪽 굵은 선과 여백을 뺀다 (잠긴 고민은 이 칸이 맨 위로 온다) */
@@ -543,8 +546,10 @@ export function Premium({
   const pay = CAN_PAY && !!offers?.length && !!onTake;
   /** 구매 코드로 불러오기 — 토스에서는 쓰지 않는다 (토스 계정으로 구분) */
   const redeem = TOSS ? undefined : onRedeem;
+  /** 카드 상자는 어느 카드에서 눌렀는지도 남긴다 */
+  const where: FunnelMeta = cards ? { card: cards.card } : {};
   const choose = (o: Offer) => {
-    track('pay_click', { item: id, offer: offerName(o), amount: o.cost });
+    track('pay_click', { item: id, offer: offerName(o), amount: o.cost, ...where });
     setDone(null);
     setAsking(o);
     // 토스에서는 토스 계정으로 구매 기록을 찾으므로 '전에 결제한 적 있나요?'를 묻지 않는다
@@ -579,7 +584,7 @@ export function Premium({
   };
   /** 결제창을 열기 전에 금액 확인(또는 '전에 결제한 적 있나요?') 창을 닫음 — 결제창을 닫은 것(pay_cancel)과 따로 센다 */
   const back = () => {
-    if (asking && !busy) track('pay_back', { item: id, offer: offerName(asking), amount: asking.cost }, false);
+    if (asking && !busy) track('pay_back', { item: id, offer: offerName(asking), amount: asking.cost, ...where }, false);
     close();
   };
   const payNow = async (buyer?: Buyer) => {
@@ -591,15 +596,15 @@ export function Premium({
     setBusy(false);
     close();
     if (!r) {
-      track('pay_fail', { item: id, offer: offerName(o), amount: o.cost }, false);
+      track('pay_fail', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
       return setDone({ title: '결제를 마치지 못했어요.', text: '잠시 뒤 다시 해 주세요.' });
     }
     // 결제창을 닫았거나 결제가 안 된 경우를 따로 센다 (이미 산 것·금액 바뀜은 세지 않는다)
-    if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail')) track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost }, false);
+    if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail')) track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
     if (r.ok) {
-      track('paid', { item: id, offer: offerName(o), amount: o.cost }, false);
+      track('paid', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
       if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
-      showPurchaseCode(r.code, undefined, r.gift);
+      showPurchaseCode(r.code, undefined, r.gift, !cards);
       return setDone({ title: '결제됐어요.', code: r.code, gift: r.gift });
     }
     setDone(
@@ -622,21 +627,68 @@ export function Premium({
   // 상세(또는 잠금 화면)의 제목이 화면에 들어오면 한 번 센다 — 무료로 열려 있으면 '상세까지 봄', 잠겼으면 '가격 화면 봄'
   const head = useRef<HTMLHeadingElement>(null);
   const firstCost = pay ? offers![0].cost : undefined;
+  const card = cards?.card;
   useEffect(() => {
     const el = head.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(
       (es) => {
         if (!es.some((x) => x.isIntersecting)) return;
-        track(locked ? 'lock_view' : 'detail_view', locked && firstCost !== undefined ? { item: id, amount: firstCost } : { item: id });
+        track(locked ? 'lock_view' : 'detail_view', { item: id, ...(locked && firstCost !== undefined ? { amount: firstCost } : {}), ...(card ? { card } : {}) });
         io.disconnect();
       },
       { threshold: 0.6 },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [id, locked, firstCost]);
+  }, [id, locked, firstCost, card]);
   const status = locked ? '잠금 해제하면 볼 수 있어요' : lockedProp === false ? '열려 있어요' : `${price ? `정가 ${price} · ` : ''}결제 준비 중이라 지금은 무료로 열려 있어요`;
+  // 카드 전부 열기 — 가린 자리(회색 줄) 사이에 상자 하나. 가린 글은 화면에 넣지 않는다
+  if (cards) {
+    if (!locked) return <>{children}</>;
+    return (
+      <section className="mt-8" aria-label={title} data-premium={id} data-cards-gate={cards.card}>
+        <Veil rows={3} className="" />
+        {done && <PayNotice n={done} />}
+        {pay && asking ? (
+          <div data-pay-ask>
+            {step === 'history' ? (
+              <History onNew={() => setStep('confirm')} onRestore={() => setStep(redeem ? 'redeem' : 'confirm')} onNo={back} />
+            ) : step === 'redeem' && redeem ? (
+              <Redeem open onRedeem={redeem} onDone={restored} onBack={() => setStep(fresh ? 'history' : 'confirm')} />
+            ) : (
+              <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && redeem ? () => setStep('redeem') : undefined} />
+            )}
+          </div>
+        ) : (
+          <div className="panel mt-6 text-center">
+            <h3 ref={head} className="text-title3 text-ink">
+              {cards.lead}
+            </h3>
+            {pay ? (
+              <>
+                <button type="button" className="btn-primary mt-4 w-full" onClick={() => choose(offers![0])} data-cards-buy>
+                  {offers![0].label}
+                </button>
+                <p className="mt-2.5 text-cap leading-relaxed text-sub" data-pay-facts>
+                  결제하면 바로 열려요 · 고민 리포트를 사면 함께 열려요
+                </p>
+                <p className="mt-1 text-cap leading-relaxed text-sub">결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요</p>
+              </>
+            ) : (
+              <p className="mt-2 text-label text-sub">결제는 준비 중이에요. 조금만 기다려 주세요.</p>
+            )}
+            {pay && redeem && (
+              <div className="mt-3 text-left">
+                <Redeem onRedeem={redeem} onDone={restored} />
+              </div>
+            )}
+          </div>
+        )}
+        <Veil rows={5} className="mt-6" />
+      </section>
+    );
+  }
   return (
     <section className={lead ? '' : 'mt-14 border-t-2 border-ink pt-5'} aria-label={title} data-premium={id}>
       <div className="flex flex-wrap items-center gap-2">

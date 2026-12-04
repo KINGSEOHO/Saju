@@ -66,6 +66,7 @@ async function tossDevtools(): Promise<Plugin[]> {
             item('year', '신년운세 리포트', '6,930원'),
             item('all', '전체 묶음 (고민 4개 + 신년운세)', '19,800원'),
             item('partner', '궁합·재회 리포트 (상대 1명)', '4,950원'),
+            item('cards', '카드 전부 열기', '2,860원'),
           ],
         },
       },

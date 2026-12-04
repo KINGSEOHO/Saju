@@ -184,7 +184,8 @@ function Dots({ items, dot = 'bg-accent' }: { items: string[]; dot?: string }) {
   );
 }
 
-export function CrossPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
+/** gate — 카드가 잠겼을 때 무료 앞부분 뒤에 놓을 결제 상자 (있으면 나머지는 그리지 않는다). MbtiPanel·JobPanel도 같다 */
+export function CrossPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gate?: ReactNode }) {
   const title = a.input.name ? `${a.input.name}님의 명경 카드` : '나의 명경 카드';
   const missing = [!x.mbti && 'MBTI', !x.job && '직업'].filter(Boolean) as string[];
   return (
@@ -218,29 +219,34 @@ export function CrossPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
         </div>
       </div>
 
-      <div>
-        <h3 className="text-title3 text-ink">종합 요약</h3>
-        {x.paragraphs.map((t, i) => (
-          <p key={i} className="read mt-3">
-            {i === 0 ? <Lead text={t} /> : <Gloss text={t} />}
-          </p>
-        ))}
-      </div>
+      {gate}
+      {!gate && (
+        <>
+          <div>
+            <h3 className="text-title3 text-ink">종합 요약</h3>
+            {x.paragraphs.map((t, i) => (
+              <p key={i} className="read mt-3">
+                {i === 0 ? <Lead text={t} /> : <Gloss text={t} />}
+              </p>
+            ))}
+          </div>
 
-      <TtiSection x={x} />
+          <TtiSection x={x} />
 
-      <div>
-        <h3 className="text-title3 text-ink">상세 교차 포인트</h3>
-        <div className="mt-2 border-t border-line">
-          {x.themes.map((t) => (
-            <ThemeItem key={t.id} t={t} />
-          ))}
-        </div>
-        <p className="mt-5 text-cap text-sub">
-          교차 검증은 각 체계의 판정 기준(사주: 십성·오행 비율, 운: 지금의 대운·세운, MBTI: 입력한 유형, 직업: 분야의 특성)을 미리 정해 두고 기계적으로 비교한 결과예요. 한 체계만으로
-          결론 내리지 않도록 돕는 도구이며, 점수가 낮다고 틀린 것은 아니에요.
-        </p>
-      </div>
+          <div>
+            <h3 className="text-title3 text-ink">상세 교차 포인트</h3>
+            <div className="mt-2 border-t border-line">
+              {x.themes.map((t) => (
+                <ThemeItem key={t.id} t={t} />
+              ))}
+            </div>
+            <p className="mt-5 text-cap text-sub">
+              교차 검증은 각 체계의 판정 기준(사주: 십성·오행 비율, 운: 지금의 대운·세운, MBTI: 입력한 유형, 직업: 분야의 특성)을 미리 정해 두고 기계적으로 비교한 결과예요. 한 체계만으로 결론 내리지
+              않도록 돕는 도구이며, 점수가 낮다고 틀린 것은 아니에요.
+            </p>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -295,7 +301,7 @@ function NumberedList({ title, items, tone }: { title: string; tone: 'good' | 'b
   );
 }
 
-export function MbtiPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
+export function MbtiPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gate?: ReactNode }) {
   const m = x.mbti;
   const axes = sajuAxes(a);
   if (!m) {
@@ -331,7 +337,6 @@ export function MbtiPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
       </section>
     );
   }
-  const g = m.gaeun;
   return (
     <section className="space-y-14">
       <div>
@@ -347,7 +352,18 @@ export function MbtiPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
           </p>
         </div>
       </div>
+      {gate}
+      {!gate && <MbtiRest a={a} x={x} />}
+    </section>
+  );
+}
 
+/** MBTI × 사주의 나머지 — 네 축 비교 · 엔진 비교 · 강점과 약점 · 기운 채우기 */
+function MbtiRest({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
+  const m = x.mbti!;
+  const g = m.gaeun;
+  return (
+    <>
       <div>
         <h3 className="text-title3 text-ink">네 가지 축으로 비교</h3>
         <p className="mt-1 text-label text-sub">까만 점이 사주로 계산한 위치, 초록 글자가 내 MBTI예요.</p>
@@ -399,7 +415,7 @@ export function MbtiPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
           <ExtrasForm input={a.input} />
         </div>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -437,7 +453,7 @@ function YearRow({ label, years, tag }: { label: string; years: number[]; tag: s
   );
 }
 
-export function JobPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
+export function JobPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gate?: ReactNode }) {
   const j = x.job;
   if (!j) {
     return (
@@ -472,7 +488,17 @@ export function JobPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
           <p className="mt-2 font-serif text-title2 font-bold text-ink">{j.headline}</p>
         </div>
       </div>
+      {gate}
+      {!gate && <JobRest a={a} x={x} />}
+    </section>
+  );
+}
 
+/** 지금 하는 일과 나의 나머지 — 궁합 점수 · 지금의 운 · 준비할 것 · 움직일 해 · 다른 길 */
+function JobRest({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
+  const j = x.job!;
+  return (
+    <>
       {j.fit && (
         <Block title="사주와 이 일의 궁합">
           <div className="flex items-center gap-3">
@@ -565,6 +591,6 @@ export function JobPanel({ a, x }: { a: SajuAnalysis; x: CrossReport }) {
           <ExtrasForm input={a.input} />
         </div>
       </div>
-    </section>
+    </>
   );
 }

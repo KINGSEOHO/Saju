@@ -37,9 +37,9 @@ export const PREMIUM_SECTIONS: SectionId[] = ['love', 'career', 'wealth'];
  */
 /**
  * 토스 안 미니앱(VITE_TOSS=1)의 값 — 토스 인앱 결제는 '공급가(10원 단위) + 부가세 10%'로만 값을 정할 수 있어서 웹과 몇십 원 다르다.
- *   공급가 3,500 → 3,850원 · 6,300 → 6,930원 · 18,000 → 19,800원 · 4,500 → 4,950원 (콘솔에 등록한 상품 값과 같아야 한다)
+ *   공급가 3,500 → 3,850원 · 6,300 → 6,930원 · 18,000 → 19,800원 · 4,500 → 4,950원 · 2,600 → 2,860원 (콘솔에 등록한 상품 값과 같아야 한다)
  */
-const TOSS_PRICES = { concern: 3850, year: 6930, all: 19800, partner: 4950, first: 1870 };
+const TOSS_PRICES = { concern: 3850, year: 6930, all: 19800, partner: 4950, first: 1870, cards: 2860 };
 const WEB_PRICES = {
   /** 고민 하나 상세 — 이직·진로, 연애·결혼, 돈, 시험·합격 */
   concern: 3900,
@@ -51,6 +51,8 @@ const WEB_PRICES = {
   partner: 4900,
   /** 첫 결제 혜택 — 아직 한 번도 결제하지 않은 계정이 고민 하나(신년운세 빼고)를 처음 열 때만 */
   first: 1900,
+  /** 카드 전부 열기 — 세부 풀이 카드 6장의 나머지와 인생 웹툰 2~4화. 고민 리포트·신년운세·전체 묶음·궁합 가운데 무엇이든 산 사람에게는 함께 열린다 */
+  cards: 2900,
 };
 export const PRICES = import.meta.env.VITE_TOSS === '1' ? TOSS_PRICES : WEB_PRICES;
 /**
@@ -103,6 +105,14 @@ export const PAYWALL_DEMO = import.meta.env.VITE_PAYWALL_DEMO === '1' || REVIEW;
  * 지금 실제 사이트(베타·결제 전)는 다 보여 준다 — 살 수 없는데 무료만 줄이면 이용자에게 손해라서.
  */
 export const TRIM_FREE = PAYWALL_DEMO || !BETA_FREE;
+
+/**
+ * 세부 풀이 카드의 무료 범위 — 결제를 팔 때(과 그 시안)는 카드마다 앞부분만 무료이고, 나머지는 '카드 전부 열기'(PRICES.cards)로 연다.
+ *  - 무료: 결론과 근거, '평소의 나' 질문, 풀이 리포트 카드 전체, 인생 웹툰 1화, 나머지 카드 6장의 앞부분, 만세력의 원국표·시간 보정 내역·용어 사전
+ *  - 잠금: 운의 흐름 · MBTI×사주 · 지금 하는 일과 나 · 교차 검증 · 전문 분석 · 만세력(세부 표)의 나머지, 인생 웹툰 2~4화
+ * 가린 글은 결제 전에는 화면에 넣지 않는다 (회색 줄만 그린다).
+ */
+export const CARDS_LOCK = TRIM_FREE;
 
 /**
  * 리뷰에서 지불 의향을 물을 가격 (원) — 실제로 팔 가격과 같은 칸으로 묻는다

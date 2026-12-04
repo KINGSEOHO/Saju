@@ -6,12 +6,15 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { scrollMotion } from './common.tsx';
+import { track } from '../lib/funnel.ts';
 
 export interface CardItem {
   id: string;
   title: string;
   /** 앞면의 한 줄 — 내 사주로 쓴 문장 */
   line: string;
+  /** 귀퉁이 표시 — '무료' · '1화 무료' · '미리보기' (결제를 팔 때만) */
+  badge?: string;
 }
 
 const INK = '#24221e';
@@ -218,7 +221,10 @@ export function DetailCards({ items, onOpen }: { items: CardItem[]; onOpen: (id:
   /** ‘모두 뒤집기’를 눌렀을 때만 보이는 카드부터 차례로 뒤집는다 */
   const [cascade, setCascade] = useState(false);
   const rail = useRef<HTMLUListElement>(null);
-  const flip = (id: string) => setShown((s) => new Set(s).add(id));
+  const flip = (id: string) => {
+    track('card_flip', { item: id });
+    setShown((s) => new Set(s).add(id));
+  };
   const all = items.every((x) => shown.has(x.id));
   /** 카드 한 장(+간격)의 폭 */
   const step = () => {
@@ -256,11 +262,23 @@ export function DetailCards({ items, onOpen }: { items: CardItem[]; onOpen: (id:
                   type="button"
                   tabIndex={up ? 0 : -1}
                   aria-hidden={!up}
-                  onClick={() => onOpen(x.id)}
+                  onClick={() => {
+                    track('card_open', { item: x.id });
+                    onOpen(x.id);
+                  }}
                   aria-label={`${x.title} 풀이 보기`}
                   className="absolute inset-0 flex flex-col items-center overflow-hidden rounded-2xl border text-center"
                   style={{ background: 'var(--card-face)', borderColor: 'var(--card-edge)', transform: 'rotateY(180deg)', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
                 >
+                  {x.badge && (
+                    <span
+                      className="absolute top-2.5 left-2.5 rounded-md border px-1.5 py-0.5 text-micro font-semibold"
+                      style={{ background: 'var(--card-face)', borderColor: 'var(--card-edge)', color: INK }}
+                      data-card-badge
+                    >
+                      {x.badge}
+                    </span>
+                  )}
                   <svg viewBox="0 0 160 100" className="w-full shrink-0" role="img" aria-label={`${x.title} 그림`}>
                     {ART[x.id]}
                   </svg>
@@ -297,6 +315,7 @@ export function DetailCards({ items, onOpen }: { items: CardItem[]; onOpen: (id:
         <div className="mt-3 text-center">
           <button type="button" className="link tap text-label" onClick={() => {
               setCascade(true);
+              for (const x of items) if (!shown.has(x.id)) track('card_flip', { item: x.id });
               setShown(new Set(items.map((x) => x.id)));
             }}>
             카드 모두 뒤집기

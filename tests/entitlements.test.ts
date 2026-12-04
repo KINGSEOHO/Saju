@@ -44,7 +44,7 @@ function buy(list: Purchase[], id: ConcernId, kind: string, season = Y27) {
 
 describe('가격', () => {
   it('고민 하나 3,900원 · 신년운세 6,900원 · 전부 19,900원 · 궁합 상대 1명 4,900원 · 첫 결제 1,900원', () => {
-    expect(PRICES).toEqual({ concern: 3900, year: 6900, all: 19900, partner: 4900, first: 1900 });
+    expect(PRICES).toEqual({ concern: 3900, year: 6900, all: 19900, partner: 4900, first: 1900, cards: 2900 });
     expect(PAID_CONCERNS).toEqual(['career', 'love', 'money', 'exam', 'year']);
     expect(CORE_CONCERNS).toEqual(['career', 'love', 'money', 'exam']);
   });

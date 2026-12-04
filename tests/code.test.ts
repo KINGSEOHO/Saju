@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { demoApi } from '../src/lib/account.ts';
 import { OFFER_RULES, PRICES } from '../src/config/plans.ts';
 import { concernOffers, entOf, isOpen, PAID_CONCERNS, partnerOffers, purchaseOf, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
+import type { ConcernId } from '../src/report/concernList.ts';
 
 /** 이 파일은 첫 결제 혜택·차액 결제를 켠 규칙을 검사한다 (승인 뒤 켤 때를 대비해 그대로 지킨다) */
 const ON = { welcome: true, topup: true };
@@ -67,7 +68,7 @@ describe('구매 코드 합치기', () => {
     const r = await demoApi.redeem(codeA.toLowerCase());
     expect(r).toEqual({ ok: true, merged: 1, code: codeA, refund: 1800 });
     const e = entOf(await demoApi.purchases(), S);
-    expect(['career', 'love', 'money'].every((id) => isOpen(e, id as Purchase['item']))).toBe(true);
+    expect(['career', 'love', 'money'].every((id) => isOpen(e, id as ConcernId))).toBe(true);
     expect(e.spent).toBe(9900);
     // 환불하고도 묶음 가격(9,900원)에 이르렀으니 전부 열린다
     expect(e.all).toBe(true);
@@ -102,7 +103,7 @@ describe('구매 코드 합치기', () => {
 // ---------------------------------------------------------------------------
 const Y27: SeasonKey = { year: 2027, title: '2027 신년운세' };
 /** 지금 화면에 보이는 선택지 중 하나로 결제 */
-async function payOffer(id: Purchase['item'], kind: string, list?: Purchase[]) {
+async function payOffer(id: ConcernId, kind: string, list?: Purchase[]) {
   const e = entOf(list ?? (await demoApi.purchases()), S, Y27);
   const o = concernOffers(e, id, undefined, ON).find((x) => x.kind === kind)!;
   expect(o, `${id} ${kind}`).toBeTruthy();

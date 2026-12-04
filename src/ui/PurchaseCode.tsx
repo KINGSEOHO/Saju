@@ -12,12 +12,12 @@ const EVENT = 'mg-pay-code';
 let listening = false;
 /** 창이 아직 그려지기 전에 결제 확인이 끝난 경우 (휴대폰에서 돌아온 직후) — 그려지면 바로 연다 */
 let pending: Shown | null = null;
-type Shown = { code: string; title: string; gift?: string };
+type Shown = { code: string; title: string; gift?: string; /** 후기 이벤트 안내를 함께 보일지 */ event: boolean };
 
-/** title: 창 제목 (기본 '결제됐어요'). gift: 결제 이벤트로 받은 무료 코드 */
-export function showPurchaseCode(code: string, title = '결제됐어요', gift?: string) {
-  if (!listening) pending = { code, title, gift };
-  window.dispatchEvent(new CustomEvent(EVENT, { detail: { code, title, gift } }));
+/** title: 창 제목 (기본 '결제됐어요'). gift: 결제 이벤트로 받은 무료 코드. event: 후기 이벤트 안내를 보일지 ('카드 전부 열기'는 이벤트에 들지 않아 끈다) */
+export function showPurchaseCode(code: string, title = '결제됐어요', gift?: string, event = true) {
+  if (!listening) pending = { code, title, gift, event };
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: { code, title, gift, event } }));
 }
 
 /** 결제 이벤트 선물 코드와 쓰는 법 — 구매 창·결제 안내·내 구매 코드 칸에서 함께 쓴다 */
@@ -75,7 +75,7 @@ export function PurchaseCodeDialog() {
       const d = (e as CustomEvent<Partial<Shown>>).detail;
       if (d?.code) {
         setCopied(false);
-        setShown({ code: d.code, title: d.title ?? '결제됐어요', gift: d.gift });
+        setShown({ code: d.code, title: d.title ?? '결제됐어요', gift: d.gift, event: d.event !== false });
       }
     };
     window.addEventListener(EVENT, on);
@@ -150,7 +150,7 @@ export function PurchaseCodeDialog() {
           </div>
         </div>
         {shown?.gift && <GiftBox code={shown.gift} />}
-        {!shown?.gift && shown?.title === '결제됐어요' && left > 0 && (
+        {!shown?.gift && shown?.event && shown?.title === '결제됐어요' && left > 0 && (
           <div className="mt-4 rounded-xl border border-accent/40 px-4 py-3 text-left">
             <p className="text-label font-semibold text-ink">이벤트 · 후기를 남기면 무료 코드를 드려요</p>
             <p className="mt-1 text-cap text-sub">맨 아래 '후기 남기기'를 보내면 고민 리포트(3,900원) 무료 코드 1개가 바로 나와요.</p>
@@ -221,7 +221,7 @@ export function EventPopup({ left }: { left: number }) {
         </h2>
         <p className="mt-2 text-label text-ink-2">
           12월 31일까지 결제하고 맨 아래 후기를 남기면 고민 리포트(3,900원짜리) <b className="text-ink">무료 코드 1개</b>를 드려요. 후기 내용·점수와 상관없이 드려요. 전체 묶음(19,900원)을 사면
-          결제하자마자 친구에게 줄 코드를 드려요.
+          결제하자마자 친구에게 줄 코드를 드려요. ‘카드 전부 열기’(2,900원) 결제는 들지 않아요.
         </p>
         <p className="mt-3 text-cap text-sub">
           남은 코드 <b className="text-ink tabular-nums">{left}</b>개 · 다 떨어지면 이벤트가 끝나요.

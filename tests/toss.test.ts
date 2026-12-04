@@ -6,7 +6,7 @@ import { skuOf } from '../src/lib/tossApi.ts';
 describe('토스 미니앱 스위치', () => {
   it('웹사이트 빌드에서는 꺼져 있고 값도 그대로예요', () => {
     expect(TOSS).toBe(false);
-    expect(PRICES).toEqual({ concern: 3900, year: 6900, all: 19900, partner: 4900, first: 1900 });
+    expect(PRICES).toEqual({ concern: 3900, year: 6900, all: 19900, partner: 4900, first: 1900, cards: 2900 });
   });
 
   it('살 것마다 맞는 인앱 상품으로 이어져요 (무료로 여는 것은 상품이 없어요)', () => {

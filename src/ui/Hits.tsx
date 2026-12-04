@@ -6,6 +6,7 @@ import type { SajuAnalysis } from '../engine/index.ts';
 import { buildHits, type Hit } from '../report/hits.ts';
 import { Gloss } from './common.tsx';
 import { STORAGE_PREFIX } from '../lib/storageKeys.ts';
+import { track } from '../lib/funnel.ts';
 
 type Ans = 'yes' | 'some' | 'no';
 /** 맞아요 = 포인트 색, 조금요 = 옅은 포인트 색, 아니에요 = 먹색 */
@@ -48,6 +49,8 @@ export function HitsCard({ a }: { a: SajuAnalysis }) {
   if (!hits.length) return null;
 
   const answer = (h: Hit, v: Ans) => {
+    // 몇 번째 질문에 무엇이라 답했는지만 남긴다 (질문 글·사주 값은 보내지 않는다)
+    track('hit_answer', { item: `q${hits.indexOf(h) + 1}`, offer: v });
     const next = { ...ans, [h.id]: v };
     setAns(next);
     try {

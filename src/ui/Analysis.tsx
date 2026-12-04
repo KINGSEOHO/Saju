@@ -54,7 +54,8 @@ function Expert({ lines }: { lines: string[] }) {
   );
 }
 
-export function ElementsPanel({ a }: { a: SajuAnalysis }) {
+/** gate — 카드가 잠겼을 때 다섯 기운의 세기와 첫 문장 뒤에 놓을 결제 상자 (있으면 나머지는 그리지 않는다) */
+export function ElementsPanel({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
   const me = STEMS[a.pillars.day.stem].element;
   const pc = a.elements.percent;
   const tgc = a.elements.tenGodCount;
@@ -81,48 +82,62 @@ export function ElementsPanel({ a }: { a: SajuAnalysis }) {
         <li>
           <b className="text-ink">‘나’는 {josa(elWord(me), '이에요/예요')}.</b> {EL_FORCE[me].force}({EL_FORCE[me].keys})을 타고났어요.
         </li>
-        <li>
-          <b className="text-ink">가장 강한 기운은 {elWord(top)}, {pc[top].toFixed(0)}%예요.</b>{' '}
-          {top === me ? '나와 같은 기운이라 내 색깔이 진하게 드러나요.' : `${EL_FORCE[top].force}(${EL_FORCE[top].keys})이 삶에서 크게 작용해요.`}
-        </li>
-        {missing.length > 0 && (
-          <li>
-            <b className="text-ink">글자에 없는 기운: {missing.map(elWord).join('·')}.</b> 없다고 나쁜 건 아니지만, 그 기운이 맡는 일({missing.map((e) => EL_FORCE[e].keys).join(' / ')})은 의식해서 채워야 해요.
-          </li>
+        {!gate && (
+          <>
+            <li>
+              <b className="text-ink">
+                가장 강한 기운은 {elWord(top)}, {pc[top].toFixed(0)}%예요.
+              </b>{' '}
+              {top === me ? '나와 같은 기운이라 내 색깔이 진하게 드러나요.' : `${EL_FORCE[top].force}(${EL_FORCE[top].keys})이 삶에서 크게 작용해요.`}
+            </li>
+            {missing.length > 0 && (
+              <li>
+                <b className="text-ink">글자에 없는 기운: {missing.map(elWord).join('·')}.</b> 없다고 나쁜 건 아니지만, 그 기운이 맡는 일({missing.map((e) => EL_FORCE[e].keys).join(' / ')})은 의식해서
+                채워야 해요.
+              </li>
+            )}
+          </>
         )}
       </ul>
-
-      <h3 className="mt-12 text-ui font-semibold text-ink">
-        나와의 관계로 본 다섯 가지 힘 <span className="text-label font-normal text-sub">· <Term t="십성" /></span>
-      </h3>
-      <p className="mt-1 text-label text-sub">같은 기운도 ‘나’와 어떤 사이냐에 따라 뜻이 달라져요. 나를 뺀 나머지 글자의 힘을 다섯 갈래로 나눴어요.</p>
-      <div className="mt-3">
-        <GroupBars
-          data={GROUPS.map((g) => ({
-            label: GROUP_PLAIN[g].name,
-            sub: (
-              <>
-                <Term t={g} /> · {GROUP_PLAIN[g].who}
-              </>
-            ),
-            value: gp[g],
-            el: elementOfGroup(me, g),
-          }))}
-        />
-      </div>
-      <p className="read mt-4">
-        가장 큰 힘은 <b className="text-ink">{GROUP_PLAIN[gTop].name}</b>({gp[gTop].toFixed(0)}%)이에요. 삶에서 {GROUP_PLAIN[gTop].who} 이야기가 자주 중심에 놓여요.
-      </p>
-      <div className="mt-6 grid grid-cols-5 border-t border-l border-line text-center">
-        {(['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'] as const).map((t) => (
-          <div key={t} className={`border-r border-b border-line px-0.5 py-2.5 ${tgc[t] ? 'text-ink' : 'text-sub'}`}>
-            <div className="font-serif text-[0.9375rem] font-bold">{t}</div>
-            <div className="mt-0.5 text-[10px] leading-tight">{TEN_GOD_PLAIN[t]}</div>
-            <div className="mt-1 text-label font-bold tabular-nums">{tgc[t]}</div>
+      {gate}
+      {!gate && (
+        <>
+          <h3 className="mt-12 text-ui font-semibold text-ink">
+            나와의 관계로 본 다섯 가지 힘{' '}
+            <span className="text-label font-normal text-sub">
+              · <Term t="십성" />
+            </span>
+          </h3>
+          <p className="mt-1 text-label text-sub">같은 기운도 ‘나’와 어떤 사이냐에 따라 뜻이 달라져요. 나를 뺀 나머지 글자의 힘을 다섯 갈래로 나눴어요.</p>
+          <div className="mt-3">
+            <GroupBars
+              data={GROUPS.map((g) => ({
+                label: GROUP_PLAIN[g].name,
+                sub: (
+                  <>
+                    <Term t={g} /> · {GROUP_PLAIN[g].who}
+                  </>
+                ),
+                value: gp[g],
+                el: elementOfGroup(me, g),
+              }))}
+            />
           </div>
-        ))}
-      </div>
-      <p className="mt-2 text-micro text-sub">열 가지로 더 잘게 나눈 글자 수예요(위 글자 + 아래 글자의 주된 기운).</p>
+          <p className="read mt-4">
+            가장 큰 힘은 <b className="text-ink">{GROUP_PLAIN[gTop].name}</b>({gp[gTop].toFixed(0)}%)이에요. 삶에서 {GROUP_PLAIN[gTop].who} 이야기가 자주 중심에 놓여요.
+          </p>
+          <div className="mt-6 grid grid-cols-5 border-t border-l border-line text-center">
+            {(['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'] as const).map((t) => (
+              <div key={t} className={`border-r border-b border-line px-0.5 py-2.5 ${tgc[t] ? 'text-ink' : 'text-sub'}`}>
+                <div className="font-serif text-[0.9375rem] font-bold">{t}</div>
+                <div className="mt-0.5 text-[10px] leading-tight">{TEN_GOD_PLAIN[t]}</div>
+                <div className="mt-1 text-label font-bold tabular-nums">{tgc[t]}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-micro text-sub">열 가지로 더 잘게 나눈 글자 수예요(위 글자 + 아래 글자의 주된 기운).</p>
+        </>
+      )}
     </section>
   );
 }

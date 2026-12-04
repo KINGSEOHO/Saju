@@ -172,7 +172,7 @@ export const demoApi: AccountApi & { record(p: Purchase): Promise<void> } = {
   eventLeft: async () => 45,
   /** 시안: 이 기기에서 돈을 낸 기록이 있으면 시험용 코드를 준다 */
   async claimGift() {
-    const paid = (read<Record<string, Purchase[]>>(STORE, {})[mine()] ?? []).some((p) => p.amount > 0);
+    const paid = (read<Record<string, Purchase[]>>(STORE, {})[mine()] ?? []).some((p) => p.amount > 0 && p.kind !== 'cards');
     return paid ? { ok: true, gift: 'FREE-TEST-TEST' } : { ok: false, reason: 'nopay' };
   },
   async pay(p, season) {

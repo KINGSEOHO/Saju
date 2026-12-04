@@ -7,6 +7,8 @@
  *  - 궁합·재회 상세: 상대 한 명마다 4,900원 (그 사람과의 궁합·재회가 함께 열린다).
  *  - 첫 결제 혜택: 한 번도 결제하지 않은 계정은 고민 4개 중 하나를 처음 한 번만 1,900원에 연다.
  *    낸 돈은 그대로 '전부 열기' 차액에 셈한다 (1,900원을 냈으면 나머지 전부는 18,000원).
+ *  - 카드 전부 열기: 2,900원(PRICES.cards). 세부 풀이 카드의 나머지와 인생 웹툰 2~4화가 열린다. 위의 상품 가운데 무엇이든
+ *    돈을 내고 산 사람에게는 카드도 함께 열린다 (무료 코드로 연 것은 빼고). 이 값은 '전부 열기' 셈(spent)에 넣지 않는다.
  * 예전 시안의 무료 기록('free'·'partnerFree')은 그대로 열어 둔다.
  * 구매 기록에는 '무엇을(항목) · 어느 사람의 것인지(양력 생일로 만든 짧은 암호값) · 얼마에 · 언제'만 남긴다.
  *
@@ -19,13 +21,15 @@
 import { OFFER_RULES, PRICES, type OfferRules } from '../config/plans.ts';
 import { CONCERNS, type ConcernId } from '../report/concernList.ts';
 
-export type PurchaseKind = 'one' | 'all' | 'partner' | 'free' | 'partnerFree';
+export type PurchaseKind = 'one' | 'all' | 'partner' | 'free' | 'partnerFree' | 'cards';
+/** 산 항목 — 고민(career…) · 궁합·재회(match) · 카드 전부 열기(cards) */
+export type PurchaseItem = ConcernId | 'cards';
 
 /** 계정에 남기는 구매 기록 한 줄 */
 export interface Purchase {
   kind: PurchaseKind;
-  /** 무엇을 — 고민(career…) 또는 궁합·재회(match) */
-  item: ConcernId;
+  /** 무엇을 — 고민(career…) · 궁합·재회(match) · 카드 전부 열기(cards) */
+  item: PurchaseItem;
   /** 어느 사주의 것인지 (궁합은 '내 사주>상대') */
   target: string;
   /** 낸 돈 (원) */
@@ -60,6 +64,8 @@ export interface Ent {
   partners: string[];
   /** 이 계정에서 아직 한 번도 결제하지 않았는지 (어느 사주든) — 첫 결제 혜택 */
   first: boolean;
+  /** 세부 풀이 카드가 열렸는지 — '카드 전부 열기'를 샀거나, 이 사주로 돈을 내고 산 것이 하나라도 있을 때 */
+  cards: boolean;
 }
 
 /** 돈을 받는 고민 (궁합·재회는 상대마다 따로라 빠진다) */
@@ -99,8 +105,11 @@ const DEFAULT_SEASON: SeasonKey = { year: 0, title: '올해 운세' };
  * 이번 묶음에 낸 돈이 '전부 열기' 가격에 이르면 전부 연다 — 어떤 순서로 사도 묶음 가격보다 더 내지 않게.
  */
 export function entOf(list: Purchase[], saju: string, season: SeasonKey = DEFAULT_SEASON, prices = PRICES): Ent {
-  const e: Ent = { season, paid: [], frees: [], years: [], all: false, spent: 0, partners: [], first: !list.some((p) => p.amount > 0) };
+  const e: Ent = { season, paid: [], frees: [], years: [], all: false, spent: 0, partners: [], first: !list.some((p) => p.amount > 0), cards: false };
   for (const p of list) {
+    // 돈을 낸 기록(돌려준 돈을 빼고도 남은 것)이 이 사주의 것이면 카드도 열린다 — 궁합·재회는 '내 사주>상대'
+    if (netOf(p) > 0 && p.target.split('>')[0] === saju) e.cards = true;
+    if (p.item === 'cards') continue;
     if (p.item === 'match') {
       const [s, pk] = p.target.split('>');
       if (s === saju) e.partners.push(pk);
@@ -210,6 +219,12 @@ export function concernOffers(e: Ent, id: ConcernId, prices = PRICES, rules: Off
   return out.length > 1 && (out[1].cost <= out[0].cost || (id === 'year' && bundleFirst(out[0], out[1], prices))) ? [out[1], out[0]] : out;
 }
 
+/** 잠긴 카드에서 보여 줄 선택지 — 정해진 값 하나뿐 (이미 열렸으면 없음) */
+export function cardsOffers(e: Ent, prices = PRICES): Offer[] {
+  if (e.cards) return [];
+  return [{ kind: 'cards', cost: prices.cards, label: `${won(prices.cards)}에 전부 열기` }];
+}
+
 export function partnerOffers(e: Ent, pk: string, prices = PRICES): Offer[] {
   if (partnerOpen(e, pk)) return [];
   return [{ kind: 'partner', cost: prices.partner, label: `${won(prices.partner)}에 이 사람과의 상세 리포트 열기`, note: '이 사람과의 궁합·재회 상세가 함께 열려요.' }];
@@ -218,6 +233,7 @@ export function partnerOffers(e: Ent, pk: string, prices = PRICES): Offer[] {
 /** 고른 선택지 → 계정에 남길 구매 기록 (year: 산 시즌) */
 export function purchaseOf(o: Offer, saju: string, id: ConcernId | null, pk?: string, year?: number): Purchase {
   const at = Date.now();
+  if (o.kind === 'cards') return { kind: 'cards', item: 'cards', target: saju, amount: o.cost, at };
   if (o.kind === 'partner' || o.kind === 'partnerFree') return { kind: o.kind, item: 'match', target: pairOf(saju, pk!), amount: o.cost, at };
   return { kind: o.kind, item: id!, target: saju, amount: o.cost, at, ...(year ? { year } : {}) };
 }
@@ -230,6 +246,11 @@ export type PayCheck = 'ok' | 'owned' | 'price';
  * 이미 열린 것에는 돈을 받지 않고, 화면에 남아 있던 옛 값으로 결제되지 않게 한다.
  */
 export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, prices = PRICES, rules: OfferRules = OFFER_RULES): PayCheck {
+  if (p.kind === 'cards' || p.item === 'cards') {
+    if (p.kind !== 'cards' || p.item !== 'cards') return 'price';
+    if (entOf(list, p.target, season, prices).cards) return 'owned';
+    return p.amount === prices.cards ? 'ok' : 'price';
+  }
   if (p.item === 'match') {
     const [saju, pk] = p.target.split('>');
     const e = entOf(list, saju, season, prices);
@@ -262,14 +283,17 @@ export function overpaid(list: Purchase[], prices = PRICES): number[] {
     const p = list[i];
     const net = netOf(p);
     let fair = net;
-    if (net > 0 && p.item === 'match') {
+    if (net > 0 && p.item === 'cards') {
+      // 카드는 그때 이미 열려 있었으면(다른 것을 먼저 샀으면) 전부 돌려준다
+      if (entOf(kept, p.target, NO_SEASON, prices).cards) fair = 0;
+    } else if (net > 0 && p.item === 'match') {
       const [saju, pk] = p.target.split('>');
       if (partnerOpen(entOf(kept, saju, NO_SEASON, prices), pk)) fair = 0;
     } else if (net > 0) {
       const e = entOf(kept, p.target, { year: p.year ?? 0, title: '' }, prices);
       // 그때 정직하게 고를 수 있었던 값 — 고민 4개가 이미 열렸으면 신년운세 값, 아니면 묶음 차액
       const rest = e.all ? (isOpen(e, 'year') ? 0 : prices.year) : Math.max(prices.all - e.spent, 0);
-      const owned = p.kind === 'all' ? e.all && isOpen(e, 'year') : isOpen(e, p.item);
+      const owned = p.kind === 'all' ? e.all && isOpen(e, 'year') : isOpen(e, p.item as ConcernId);
       fair = owned ? 0 : Math.min(net, rest);
     }
     out[i] = net - fair;
@@ -280,6 +304,7 @@ export function overpaid(list: Purchase[], prices = PRICES): number[] {
 
 /** 구매 내역에 보여 줄 이름 */
 export function purchaseLabel(p: Purchase): string {
+  if (p.item === 'cards') return '카드 전부 열기';
   const title = CONCERNS.find((c) => c.id === p.item)?.title ?? p.item;
   switch (p.kind) {
     case 'free':
@@ -292,5 +317,7 @@ export function purchaseLabel(p: Purchase): string {
       return '궁합·재회 상세 · 상대 1명 (무료)';
     case 'partner':
       return '궁합·재회 상세 · 상대 1명';
+    case 'cards':
+      return '카드 전부 열기';
   }
 }

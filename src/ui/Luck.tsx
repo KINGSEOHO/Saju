@@ -210,7 +210,15 @@ function MonthRow({ a, w }: { a: SajuAnalysis; w: Wolun }) {
   );
 }
 
-export function LuckPanel({ a }: { a: SajuAnalysis }) {
+/** 첫 문장의 앞부분만 — 가린 화면에서 '이렇게 하세요'가 어떤 말투로 시작하는지만 보여 준다 */
+export function headOf(text: string, max = 26): string {
+  const first = text.split(/(?<=[.!?])\s/)[0];
+  const cut = first.length > max ? first.slice(0, max) : first.slice(0, Math.max(8, Math.ceil(first.length * 0.6)));
+  return `${cut.replace(/[\s,·]+$/, '')}…`;
+}
+
+/** gate — 카드가 잠겼을 때 무료 앞부분(이번 달 점수·제목·'이렇게 하세요' 첫 문장 앞부분) 뒤에 놓을 결제 상자. 있으면 나머지는 그리지 않는다 */
+export function LuckPanel({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
   const [tab, setTab] = useState<'wolun' | 'seun' | 'daeun'>('wolun');
   const d = a.daeun;
   const nowYear = new Date(a.now).getUTCFullYear();
@@ -226,16 +234,28 @@ export function LuckPanel({ a }: { a: SajuAnalysis }) {
       {label}
     </button>
   );
+  const head = (
+    <SectionTitle
+      id="luck"
+      kicker="월운 · 세운 · 대운"
+      title="운의 흐름"
+      desc={
+        <Gloss text="그 달·그해에 들어오는 기운이 나에게 필요한 기운(용신·희신)인지 부담되는 기운(기신·구신)인지, 타고난 글자(원국)와 부딪히거나 손잡는지를 보고 풀이했어요. 50점이 보통이에요. 좋은 시기에도 조심할 것이 있고, 힘든 시기에도 할 수 있는 일이 있어요." />
+      }
+    />
+  );
+  // 잠긴 카드 — 무료 앞부분과 결제 상자만 그린다 (나머지 풀이는 화면에 넣지 않는다)
+  if (gate)
+    return (
+      <section>
+        {head}
+        {thisMonth && <LuckPeek a={a} w={thisMonth} />}
+        {gate}
+      </section>
+    );
   return (
     <section>
-      <SectionTitle
-        id="luck"
-        kicker="월운 · 세운 · 대운"
-        title="운의 흐름"
-        desc={
-          <Gloss text="그 달·그해에 들어오는 기운이 나에게 필요한 기운(용신·희신)인지 부담되는 기운(기신·구신)인지, 타고난 글자(원국)와 부딪히거나 손잡는지를 보고 풀이했어요. 50점이 보통이에요. 좋은 시기에도 조심할 것이 있고, 힘든 시기에도 할 수 있는 일이 있어요." />
-        }
-      />
+      {head}
       <div className="tabs mb-8" role="tablist" aria-label="운의 단위">
         {tabBtn('wolun', '이번 달 · 월별')}
         {tabBtn('seun', '올해 · 연도별')}
@@ -383,5 +403,28 @@ export function LuckPanel({ a }: { a: SajuAnalysis }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** 잠긴 운의 흐름 카드의 무료 부분 — 이번 달 점수와 한 줄 제목, '이렇게 하세요' 첫 문장의 앞부분 */
+function LuckPeek({ a, w }: { a: SajuAnalysis; w: Wolun }) {
+  const r = readLuck(a, w, '달');
+  return (
+    <div className="panel" data-luck-peek>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="text-label font-semibold text-ink">
+          이번 달 <span className="font-normal text-sub">· {monthLabel(a, w).title}</span>
+        </p>
+        <div className="flex items-baseline gap-2">
+          <span className="hanja text-[1.0625rem] font-bold text-ink">{pillarHanja(w.pillar)}</span>
+          <ScorePill score={w.score} />
+        </div>
+      </div>
+      <h3 className="mt-3 text-title2 text-ink">{r.headline}</h3>
+      <div className="mt-5 rounded-2xl bg-accent-tint p-4">
+        <h4 className="font-sans text-ui font-bold text-accent-strong">이렇게 하세요</h4>
+        <p className="mt-2 font-serif text-[1rem] leading-[1.75] text-ink">{headOf(r.good[0] ?? '')}</p>
+      </div>
+    </div>
   );
 }

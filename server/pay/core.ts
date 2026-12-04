@@ -82,8 +82,9 @@ export interface Gateway {
 
 export type ApiResult = Record<string, unknown> & { ok: boolean };
 
-const KINDS = new Set(['one', 'all', 'partner']);
-const ITEMS = new Set<string>(CONCERNS.map((c) => c.id));
+const KINDS = new Set(['one', 'all', 'partner', 'cards']);
+/** 고민들 + 카드 전부 열기(cards) */
+const ITEMS = new Set<string>([...CONCERNS.map((c) => c.id), 'cards']);
 
 /** 사주의 해 — 입춘(2월 4일 무렵) 전이거나 10월부터는 다음 해 신년운세를 판다 (report/season.ts와 같은 셈, 서버 시각 기준) */
 export function seasonYearsAt(now: number): number[] {
@@ -103,6 +104,7 @@ export function cleanPurchase(raw: unknown): Purchase | null {
   if (typeof p.amount !== 'number' || !Number.isInteger(p.amount) || p.amount <= 0 || p.amount > 100000) return null;
   const year = typeof p.year === 'number' && Number.isInteger(p.year) ? p.year : undefined;
   if ((p.kind === 'partner') !== (p.item === 'match')) return null;
+  if ((p.kind === 'cards') !== (p.item === 'cards')) return null;
   return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: p.target, amount: p.amount, at: 0, ...(year ? { year } : {}) };
 }
 
@@ -166,6 +168,7 @@ export async function prepare(store: Store, body: { code?: unknown; purchase?: u
 
 /** 결제창과 카드 명세서에 나오는 이름 */
 export function orderName(p: Purchase, season: SeasonKey): string {
+  if (p.kind === 'cards') return '명경사주 카드 전부 열기';
   if (p.kind === 'partner') return '명경사주 궁합·재회 리포트';
   if (p.kind === 'all') return '명경사주 전체 묶음';
   if (p.item === 'year') return `명경사주 ${season.title || '신년운세'} 리포트`;
@@ -235,13 +238,14 @@ async function bundleGift(store: Store, order: Order): Promise<{ gift?: string }
 
 /**
  * 결제 이벤트 — 돈을 내고 결제한 뒤 후기를 남기면 무료 코드 하나. 결제 한 건에 하나 (후기 내용·점수와 상관없이).
+ * '카드 전부 열기'(2,900원)는 이벤트에 들지 않는다 — 무료 코드(3,900원짜리)가 낸 돈보다 커서.
  * reason: nopay(유료 결제가 없음) · done(결제마다 이미 받음) · soldout(준비한 코드가 다 나감)
  */
 export async function claimGift(store: Store, body: { code?: unknown }): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   if (!own || !(await store.hasAccount(own))) return { ok: false, reason: 'unknown' };
   const code = await resolve(store, own);
-  const paid = (await store.purchases(code)).filter((p) => p.kind !== 'free' && p.amount > 0 && p.paymentId && (p.refunded ?? 0) < p.amount).sort((a, b) => b.at - a.at);
+  const paid = (await store.purchases(code)).filter((p) => p.kind !== 'free' && p.kind !== 'cards' && p.amount > 0 && p.paymentId && (p.refunded ?? 0) < p.amount).sort((a, b) => b.at - a.at);
   if (!paid.length) return { ok: false, reason: 'nopay' };
   const gifted = new Set((await store.giftsOf(code)).map((g) => g.paymentId));
   const next = paid.find((p) => !gifted.has(p.paymentId as string));

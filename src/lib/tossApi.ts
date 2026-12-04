@@ -20,6 +20,7 @@ import { tossErrorCode, tossSdk } from './toss.ts';
 export function skuOf(p: Pick<Purchase, 'kind' | 'item'>): string | null {
   if (p.kind === 'all') return TOSS_SKU.all;
   if (p.kind === 'partner') return TOSS_SKU.partner;
+  if (p.kind === 'cards') return TOSS_SKU.cards;
   if (p.kind === 'one') return p.item === 'year' ? TOSS_SKU.year : TOSS_SKU.concern;
   return null;
 }

@@ -122,7 +122,8 @@ export function BoundaryWarnings({ a }: { a: SajuAnalysis }) {
 }
 
 /** 만세력 상세 — 원국 상세표, 계산 기준, 시간 보정 내역 */
-export function Manseryeok({ a }: { a: SajuAnalysis }) {
+/** gate — 카드가 잠겼을 때 세부 표(지장간·12운성·12신살·공망) 자리에 놓을 결제 상자. 원국표와 시간 보정 내역은 늘 보인다 */
+export function Manseryeok({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
   const p = a.pillars;
   const cols = columns(a);
   const tz = a.input.timeZone;
@@ -176,22 +177,30 @@ export function Manseryeok({ a }: { a: SajuAnalysis }) {
             {row('천간', (c) => big(STEMS[c.pillar.stem].hanja, stemReading(c.pillar.stem)))}
             {row('지지', (c) => big(BRANCHES[c.pillar.branch].hanja, branchReading(c.pillar.branch)))}
             {row('지지 십성', (c) => <TenGod p={c} branch />)}
-            {row('지장간', (c) => (
-              <div className="flex flex-col gap-1">
-                {c.hidden.map((h) => (
-                  <span key={h.stem} title={`${h.days}일`}>
-                    <span className="hanja font-bold text-ink">{STEMS[h.stem].hanja}</span> {h.tenGod}
-                  </span>
+            {!gate && (
+              <>
+                {row('지장간', (c) => (
+                  <div className="flex flex-col gap-1">
+                    {c.hidden.map((h) => (
+                      <span key={h.stem} title={`${h.days}일`}>
+                        <span className="hanja font-bold text-ink">{STEMS[h.stem].hanja}</span> {h.tenGod}
+                      </span>
+                    ))}
+                  </div>
                 ))}
-              </div>
-            ))}
-            {row('12운성', (c) => <Term t={c.stage}>{c.stage}</Term>)}
-            {row('12신살', (c) => <Term t={c.twelveSinsal}>{c.twelveSinsal}</Term>)}
-            {row('공망', (c) => (c.gongmang ? <span className="tag-mute">공망</span> : <span className="text-faint">·</span>))}
+                {row('12운성', (c) => (
+                  <Term t={c.stage}>{c.stage}</Term>
+                ))}
+                {row('12신살', (c) => (
+                  <Term t={c.twelveSinsal}>{c.twelveSinsal}</Term>
+                ))}
+                {row('공망', (c) => (c.gongmang ? <span className="tag-mute">공망</span> : <span className="text-faint">·</span>))}
+              </>
+            )}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-cap text-sub">12운성은 일간 기준(봉법), 12신살은 년지 기준이에요. 지장간은 여기·중기·정기 순이고, 마우스를 올리면 월률분야 일수가 보여요.</p>
+      {!gate && <p className="mt-3 text-cap text-sub">12운성은 일간 기준(봉법), 12신살은 년지 기준이에요. 지장간은 여기·중기·정기 순이고, 마우스를 올리면 월률분야 일수가 보여요.</p>}
 
       <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4">
         {basis.map(([k, v]) => (
@@ -274,6 +283,7 @@ export function Manseryeok({ a }: { a: SajuAnalysis }) {
           </p>
         </Disclosure>
       </div>
+      {gate}
     </section>
   );
 }
