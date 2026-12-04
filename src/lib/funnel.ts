@@ -11,7 +11,7 @@
  * 같은 단계·같은 항목은 한 번 방문(탭)에 한 번만 센다 — 펼쳤다 접었다 해도 한 번.
  * 시안(PAYWALL_DEMO)에서는 어디에도 보내지 않고, 이 기기 안에만 남겨 시안 상자에서 확인한다.
  */
-import { PAYWALL_DEMO } from '../config/plans.ts';
+import { cardsLive, PAYWALL_DEMO } from '../config/plans.ts';
 import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
@@ -73,9 +73,12 @@ function seen(key: string): boolean {
  */
 export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
   const key = [step, meta.item, meta.offer, meta.card].filter((x) => x !== undefined && x !== '').join(':');
+  // 새 기록(질문 답·카드·웹툰)과 연령대는 처리방침 시행일(2026-12-11)부터
+  const live = cardsLive();
+  if (!live && (PLAY_EVENTS as Step[]).includes(step)) return;
   if (once && seen(key)) return;
   pixel(step, meta);
-  if (ageGroup !== null) meta = { ...meta, ageGroup };
+  if (live && ageGroup !== null) meta = { ...meta, ageGroup };
   if (PAYWALL_DEMO) {
     const item = { step, meta, at: Date.now() };
     memLog.push(item);

@@ -1,7 +1,7 @@
 /** 결과 화면 — 사주 계산·풀이 엔진과 함께 따로 불러온다 (첫 화면을 가볍게) */
 import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BETA_FREE, CARDS_LOCK, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
+import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
 import { entOf, sajuKey } from '../lib/entitlements.ts';
 import { EventGate } from './PurchaseCode.tsx';
@@ -574,6 +574,16 @@ export default function Result({ input }: { input: BirthInput }) {
               카드를 넘기며 나를 읽어 보세요
             </h2>
             <p className="mt-1 text-center text-label text-sub">한 번 누르면 뒤집히고, 한 번 더 누르면 풀이가 열려요.</p>
+            {/* 시행 전 알림 — 무료 범위가 바뀌는 날을 미리 알린다 (결제를 파는 동안, 시행일 전까지만) */}
+            {!CARDS_LOCK && !BETA_FREE && (
+              <p className="mx-auto mt-3 max-w-[30em] text-center text-cap text-sub" data-cards-notice>
+                {CARDS_FROM_LABEL}부터 풀이 리포트와 웹툰 1화를 뺀 카드는 앞부분까지 무료예요. 나머지는 {PRICES.cards.toLocaleString('ko-KR')}원에 한 번에 열고, 리포트를 하나라도 산 분은 그대로 다 볼
+                수 있어요.{' '}
+                <a className="link" href="#/pricing">
+                  요금 안내
+                </a>
+              </p>
+            )}
             <div className="mt-6">
               <DetailCards items={DETAILS.map((d) => ({ id: d.id, title: d.title, line: cardLine[d.id], badge: badgeOf(d.id) }))} onOpen={(id) => openSection(id as Sec)} />
             </div>

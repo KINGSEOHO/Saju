@@ -28,9 +28,9 @@ export const BUSINESS = {
 
 /** 약관을 고치면 새 시행일을 위에 더하고, 예전 것은 아래에 그대로 남긴다 (예전 판을 볼 수 있어야 한다) */
 export const POLICY_VERSIONS: { date: string; note: string; /** 개인정보처리방침만 바뀐 판 — 약관·환불·요금 안내의 시행일에는 쓰지 않는다 */ only?: 'privacy' }[] = [
-  // 아래 두 줄은 시안 — 실제 사이트에 올리는 날에 맞춰 날짜를 다시 정한다 (처리방침은 7일 전, 무료 범위를 줄이는 약관·요금 변경은 30일 전 알림)
+  // 앞날의 시행일은 맨 위에 둔다 — 화면의 '시행일'은 오늘까지 시행된 판 가운데 가장 늦은 날짜를 고른다 (effectiveDate)
   { date: '2026년 12월 11일', only: 'privacy', note: '결과 화면의 이용 기록에 연령대(10살 단위), 맞혀 보기에 고른 답, 뒤집거나 연 카드 이름, 연 웹툰 회차를 함께 남김' },
-  { date: '2027년 1월 4일', note: '‘카드 전부 열기’(2,900원) 상품을 더하고, 세부 풀이 카드의 무료 범위를 앞부분까지로 줄임 (리포트를 하나라도 산 사람에게는 모두 열림)' },
+  { date: '2026년 12월 11일', note: '‘카드 전부 열기’(2,900원) 상품을 더하고, 세부 풀이 카드의 무료 범위를 앞부분까지로 줄임 (리포트를 하나라도 산 사람에게는 모두 열림)' },
   { date: '2026년 11월 30일', only: 'privacy', note: '광고 성과를 재려고 메타(페이스북·인스타그램)에 방문·결과 보기·결제 단계와 금액을 보냄 (메타 픽셀)' },
   { date: '2026년 12월 9일', only: 'privacy', note: '정확도 평가·후기에 사주 유형 4가지(신강약·용신·판정의 확실성·태어난 시간을 아는지)를 다시 함께 받음 — 풀이가 어긋나는 유형을 찾아 고치려고' },
   { date: '2026년 11월 30일', only: 'privacy', note: '후기·의견에 함께 받던 사주 요약(일간·일주·신강약·격국·용신 등)을 받지 않고 성별·연령대·MBTI·직업 분야만 받음' },
@@ -42,7 +42,17 @@ export const POLICY_VERSIONS: { date: string; note: string; /** 개인정보처�
   { date: '2026년 10월 26일', note: '요금 안내 페이지와 리포트 이용 기간(결제일부터 1년)을 더함' },
   { date: '2026년 10월 15일', note: '처음 만듦' },
 ];
+const dayOf = (date: string) => {
+  const m = date.match(/(\d+)년 (\d+)월 (\d+)일/);
+  // 한국 시각 0시
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - 9 * 3600_000 : 0;
+};
+/** 오늘까지 시행된 판 가운데 가장 늦은 시행일 (앞날의 판은 예고로만 보인다) */
+export function effectiveDate(privacy: boolean, now = Date.now()): string {
+  const live = POLICY_VERSIONS.filter((v) => (privacy || !v.only) && dayOf(v.date) <= now).sort((a, b) => dayOf(b.date) - dayOf(a.date));
+  return (live[0] ?? POLICY_VERSIONS[POLICY_VERSIONS.length - 1]).date;
+}
 /** 개인정보처리방침의 시행일 */
-export const PRIVACY_DATE = POLICY_VERSIONS[0].date;
-/** 약관·환불 안내·요금 안내의 시행일 — 개인정보처리방침만 바뀐 판은 건너뛴다 (요금표 옆에 앞날의 날짜가 보이면 '아직 안 파나?'로 읽힌다) */
-export const POLICY_DATE = POLICY_VERSIONS.find((v) => !v.only)!.date;
+export const PRIVACY_DATE = effectiveDate(true);
+/** 약관·환불 안내·요금 안내의 시행일 — 개인정보처리방침만 바뀐 판은 건너뛴다 */
+export const POLICY_DATE = effectiveDate(false);
