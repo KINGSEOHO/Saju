@@ -19,6 +19,7 @@ import { checkPurchase, overpaid, type Purchase, type SeasonKey } from './entitl
 import { newCode, normalizeCode } from './code.ts';
 import { STORAGE } from './storageKeys.ts';
 import { PAY_LIVE } from '../config/backend.ts';
+import { TOSS } from '../config/toss.ts';
 import { payApi } from './payApi.ts';
 
 export interface Account {
@@ -219,7 +220,28 @@ export function resetDemo() {
   window.dispatchEvent(new Event('mg-account'));
 }
 
-export const accountApi: AccountApi = PAY_LIVE ? payApi : demoApi;
+// 토스 안 미니앱은 토스 인앱 결제만 쓴다 (순환 참조를 피하려고 여기서 늦게 고른다)
+let toss: AccountApi | null = null;
+const tossOr = (): AccountApi => toss ?? demoApi;
+if (import.meta.env.VITE_TOSS === '1')
+  void import('./tossApi.ts').then((m) => {
+    toss = m.tossApi;
+    window.dispatchEvent(new Event('mg-account'));
+    // 결제는 됐는데 지급이 끊긴 주문이 있으면 이어서 지급한다 (사려던 기록이 있을 때만 토스에 묻는다)
+    void m.recoverTossOrders();
+  });
+const lazyToss: AccountApi = {
+  current: () => tossOr().current(),
+  purchases: () => tossOr().purchases(),
+  pay: async (p, season, buyer) => (import.meta.env.VITE_TOSS === '1' ? (toss ?? (await import('./tossApi.ts')).tossApi).pay(p, season, buyer) : { ok: false, reason: 'fail' }),
+  redeem: async () => ({ ok: false, merged: 0 }),
+  coupon: async () => ({ ok: false, reason: 'fail' }),
+  gifts: async () => [],
+  eventLeft: async () => 0,
+  claimGift: async () => ({ ok: false, reason: 'fail' }),
+};
+
+export const accountApi: AccountApi = TOSS ? lazyToss : PAY_LIVE ? payApi : demoApi;
 
 /** 계정·구매 기록 — 여러 칸에서 써도 함께 바뀐다 */
 export function useAccount() {

@@ -4,6 +4,7 @@
  *
  *   node scripts/preview-artifact.mjs [출력 파일] [--paywall | --owner]   (기본: dist-preview/index.html)
  *   --owner: 운영자 전용 — 결제 없이 모든 리포트가 열린 판 (개인 Artifact로만 올린다)
+ *   --toss: 토스 안 미니앱(앱인토스) 판 — 토스 SDK는 흉내 도구가 대신한다 (오른쪽 아래 AIT 버튼, 결제하면 흉내 결제 창이 뜬다)
  *
  * - JS·CSS·글꼴(함초롬바탕·Pretendard)을 모두 파일 안에 넣는다. Noto Serif KR(예비 글꼴)은 크기 때문에 뺀다.
  * - 미리보기 창이 정하는 밝은/어두운 테마를 따르도록 어두운 색 규칙에 data-theme 조건을 더한다.
@@ -19,12 +20,16 @@ const args = process.argv.slice(2);
 // --paywall: 베타 무료 대신 결제 흐름(무료 1개 · 가격 사다리 · 상대별 궁합)을 흉내 내는 시안
 const paywall = args.includes('--paywall');
 const owner = args.includes('--owner');
+const toss = args.includes('--toss');
 const outFile = path.resolve(args.find((x) => !x.startsWith('--')) ?? path.join(root, 'dist-preview/index.html'));
 const tmp = path.join(root, 'dist-preview/.build');
 
 process.env.VITE_SHEET_URL = '';
 process.env.VITE_KAKAO_KEY = '';
-process.env.VITE_PAYWALL_DEMO = paywall ? '1' : '';
+process.env.VITE_PAYWALL_DEMO = paywall || toss ? '1' : '';
+process.env.VITE_TOSS = toss ? '1' : '';
+process.env.VITE_TOSS_MOCK = toss ? '1' : '';
+if (toss) process.env.VITE_PAY_API = '';
 process.env.VITE_ALL_FREE = owner ? '1' : '';
 // 운영자 판은 결제 서버를 부르지 않는다
 if (owner) process.env.VITE_PAY_API = '';
@@ -62,13 +67,16 @@ style = style.replace(/@font-face\{[^}]*Noto Serif KR[^}]*\}/g, '');
 // 함초롬바탕 (public/fonts — 빌드가 손대지 않는 경로라 직접 넣는다)
 style = style.replace(/url\(["']?[^"')]*fonts\/(HCRBatang(?:-Bold)?\.woff2)["']?\)/g, (_, f) => `url(${dataUri(path.join(root, 'public/fonts', f), 'font/woff2')})`);
 // 미리보기 창의 테마 선택(data-theme)도 따른다
-style = style.replace(/@media \(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}/, (_, body) => `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${body}}}:root[data-theme=dark]{${body}}`);
+const DARK = /@media \(prefers-color-scheme:\s*dark\)\s*\{\s*:root(?::not\(\[data-theme=["']?light["']?\]\))?\s*\{([^}]*)\}\s*\}/;
+if (!DARK.test(style)) console.warn('[주의] 어두운 화면 규칙을 찾지 못했어요');
+// 토스 미니앱은 밝은 화면만 쓴다 — 어두운 색 규칙을 뺀다
+style = style.replace(DARK, (_, body) => (toss ? '' : `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${body}}}:root[data-theme=dark]{${body}}`));
 if (/url\((?!data:)/.test(style)) console.warn('[주의] 파일 밖을 가리키는 url()이 남아 있어요');
 
 const script = fs.readFileSync(path.join(dir, js[0]), 'utf8').replace(/<\/script/gi, '<\\/script');
 
 const html = [
-  '<title>명경사주 미리보기</title>',
+  `<title>${toss ? '명경사주 토스 미니앱 시안' : '명경사주 미리보기'}</title>`,
   '<meta name="description" content="명경사주 수정본 미리보기 (실제 사이트에는 반영되지 않음)">',
   `<style>${style}</style>`,
   // 미리보기 창이 body에 기본 글꼴·바탕을 깔아 두므로(층 없는 규칙이라 사이트의 기본값보다 앞선다) 사이트 값으로 되돌린다

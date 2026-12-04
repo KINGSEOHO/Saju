@@ -8,3 +8,5 @@ data/*.db-*
 dist-preview
 .hallmark/
 /2027/
+dist-toss
+*.ait

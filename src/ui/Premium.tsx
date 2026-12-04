@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { buyAllWanted, takeBuyAll } from '../lib/buyAll.ts';
 import { PAY_LIVE } from '../config/backend.ts';
+import { TOSS } from '../config/toss.ts';
 import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
 import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult, type PayMethod, type PayResult, type RedeemResult } from '../lib/account.ts';
@@ -23,6 +24,9 @@ import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
 
 /** 결제 버튼·확인 창을 보여 줘도 되는지 — 시안이거나, 베타가 끝나 실제로 팔 때만 */
+/** 약관 링크 — 웹에서는 새 창으로 (결제 확인 창이 닫히지 않게), 토스 웹뷰는 새 창이 없어 같은 화면에서 연다 */
+const BLANK = TOSS ? {} : { target: '_blank', rel: 'noreferrer' };
+
 export const CAN_PAY = PAYWALL_DEMO || !BETA_FREE;
 
 /** 잠긴 상세 자리 — 제목(outline)이 있으면 제목마다 흐린 줄, 없으면 흐린 줄만 */
@@ -163,11 +167,13 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           ? '무료로는 고민 하나만 열 수 있어요. 다른 고민이 더 궁금하다면 그쪽에 쓰는 게 좋아요.'
           : o.kind === 'partnerFree'
             ? '무료로는 상대 한 명만 열 수 있어요. 더 궁금한 사람이 있다면 그 사람에게 쓰는 게 좋아요.'
-            : PAYWALL_DEMO && !PAY_LIVE
-            ? '결제 화면으로 넘어가는 자리예요. 시안이라 실제로 결제되지 않고 바로 열려요.'
-            : '아래 세 가지만 하면 돼요. 결제수단을 고르고, 구매자 정보를 넣고, 동의하면 결제 화면으로 넘어가요.'}
+            : TOSS
+              ? '아래에 동의하면 토스 결제 화면으로 넘어가요.'
+              : PAYWALL_DEMO && !PAY_LIVE
+              ? '결제 화면으로 넘어가는 자리예요. 시안이라 실제로 결제되지 않고 바로 열려요.'
+              : '아래 세 가지만 하면 돼요. 결제수단을 고르고, 구매자 정보를 넣고, 동의하면 결제 화면으로 넘어가요.'}
       </p>
-      {!free && EASY_PAY_READY && (
+      {!free && EASY_PAY_READY && !TOSS && (
         <fieldset className="mt-6" data-pay-method>
           <legend className="text-ui font-bold text-ink">
             <StepNo n={1} />
@@ -224,7 +230,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
             <p className="mt-2">
               이름·휴대폰 번호·이메일은 결제대행사가 결제 처리와 결제 안내를 위해 꼭 받는 정보예요. 결제대행사에만 넘기고 명경사주 서버에는 저장하지 않아요. 보관은 전자상거래법에 따라 5년이에요.
               입력하지 않으면 결제할 수 없어요. ‘이 휴대폰에만 기억’을 고르면 이 브라우저에만 남고, 체크를 풀고 결제하면 지워져요(
-              <a href="#/privacy" target="_blank" rel="noreferrer" className="underline">
+              <a href="#/privacy" {...BLANK} className="underline">
                 개인정보처리방침
               </a>
               ).
@@ -235,7 +241,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
       {!free && (
         <div className="mt-8 space-y-3 text-cap text-ink-2" data-pay-agree>
           <p className="text-ui font-bold text-ink">
-            <StepNo n={needEmail ? 3 : EASY_PAY_READY ? 2 : 1} />
+            <StepNo n={needEmail ? 3 : EASY_PAY_READY && !TOSS ? 2 : 1} />
             동의해 주세요
           </p>
           {/* 한 번에 누를 수 있는 '모두 동의' — 항목은 아래에 하나씩 그대로 보여 주고, 따로 풀 수도 있다 */}
@@ -264,11 +270,11 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
             <span>
               <b className="text-ink">(필수)</b> 상품({what})과 금액({o.cost.toLocaleString('ko-KR')}원)을 확인했어요. 디지털 콘텐츠라{' '}
               <b className="text-ink">리포트를 연 뒤에는 단순 변심으로 환불되지 않는다</b>는{' '}
-              <a href="#/refund" target="_blank" rel="noreferrer" className="underline">
+              <a href="#/refund" {...BLANK} className="underline">
                 환불 안내
               </a>
               와{' '}
-              <a href="#/terms" target="_blank" rel="noreferrer" className="underline">
+              <a href="#/terms" {...BLANK} className="underline">
                 이용약관
               </a>
               에 동의해요.
@@ -277,9 +283,10 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
             <span>
-              <b className="text-ink">(필수)</b> 개인정보 처리에 동의해요. 구매 기록(구매 코드 · 상품 · 금액 · 결제 번호 · 생일로 만든 사주 구분값)을 결제 확인과 다시 보기를 위해 5년 보관해요.
+              <b className="text-ink">(필수)</b> 개인정보 처리에 동의해요. 구매 기록({TOSS ? '토스 주문 번호' : '구매 코드'} · 상품 · 금액 · {TOSS ? '' : '결제 번호 · '}생일로 만든 사주 구분값)을 결제
+              확인과 다시 보기를 위해 5년 보관해요.
               {needEmail ? ' 위 이름·휴대폰 번호·이메일은 결제대행사에만 넘기고, 결제대행사가 전자상거래법에 따라 5년 보관해요.' : ''} 이름·생년월일은 보내지 않아요. 동의하지 않으면 결제할 수 없어요(
-              <a href="#/privacy" target="_blank" rel="noreferrer" className="underline">
+              <a href="#/privacy" {...BLANK} className="underline">
                 개인정보처리방침
               </a>
               ).
@@ -534,11 +541,14 @@ export function Premium({
   const [done, setDone] = useState<PayNote | null>(null);
   const locked = lockedProp ?? (previewLocked() || !BETA_FREE);
   const pay = CAN_PAY && !!offers?.length && !!onTake;
+  /** 구매 코드로 불러오기 — 토스에서는 쓰지 않는다 (토스 계정으로 구분) */
+  const redeem = TOSS ? undefined : onRedeem;
   const choose = (o: Offer) => {
     track('pay_click', { item: id, offer: offerName(o), amount: o.cost });
     setDone(null);
     setAsking(o);
-    setStep(fresh ? 'history' : 'confirm');
+    // 토스에서는 토스 계정으로 구매 기록을 찾으므로 '전에 결제한 적 있나요?'를 묻지 않는다
+    setStep(fresh && !TOSS ? 'history' : 'confirm');
   };
   // 맨 위 '전체 묶음' 카드를 눌러서 왔으면 '전부 구매하기'를 바로 연다 (신년운세 칸에서만)
   useEffect(() => {
@@ -588,19 +598,20 @@ export function Premium({
     if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail')) track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost }, false);
     if (r.ok) {
       track('paid', { item: id, offer: offerName(o), amount: o.cost }, false);
+      if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
       showPurchaseCode(r.code, undefined, r.gift);
       return setDone({ title: '결제됐어요.', code: r.code, gift: r.gift });
     }
     setDone(
       r.reason === 'owned'
-        ? { title: '이미 결제한 리포트예요.', text: '그래서 다시 결제하지 않았어요. 결제창에서 결제가 됐다면 자동으로 취소돼요.' }
+        ? { title: '이미 결제한 리포트예요.', text: TOSS ? '그래서 다시 결제하지 않았어요.' : '그래서 다시 결제하지 않았어요. 결제창에서 결제가 됐다면 자동으로 취소돼요.' }
         : r.reason === 'price'
           ? { title: '금액이 바뀌었어요.', text: '다른 화면에서 결제한 것이 반영됐어요. 아래에서 다시 골라 주세요.' }
           : r.reason === 'cancel'
             ? { title: '결제를 하지 않았어요.', text: `결제창을 닫아서 돈이 나가지 않았어요.${r.detail ? ` (${r.detail})` : ''}` }
             : {
                 title: '결제를 마치지 못했어요.',
-                text: `돈이 나갔는데 열리지 않았다면 구매 코드와 결제 시각을 고객센터로 알려 주세요. 확인 뒤 열어 드리거나 환불해 드려요.${r.detail ? ` (${r.detail})` : ''}`,
+                text: `돈이 나갔는데 열리지 않았다면 ${TOSS ? '' : '구매 코드와 '}결제 시각을 고객센터로 알려 주세요. 확인 뒤 열어 드리거나 환불해 드려요.${r.detail ? ` (${r.detail})` : ''}`,
               },
     );
   };
@@ -654,18 +665,25 @@ export function Premium({
             asking ? (
               <div data-pay-ask>
                 {step === 'history' ? (
-                  <History onNew={() => setStep('confirm')} onRestore={() => setStep(onRedeem ? 'redeem' : 'confirm')} onNo={back} />
-                ) : step === 'redeem' && onRedeem ? (
+                  <History onNew={() => setStep('confirm')} onRestore={() => setStep(redeem ? 'redeem' : 'confirm')} onNo={back} />
+                ) : step === 'redeem' && redeem ? (
                   <Redeem
                     open
-                    onRedeem={onRedeem}
+                    onRedeem={redeem}
                     onCoupon={onCoupon}
                     onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
                     onDone={restored}
                     onBack={() => setStep(fresh ? 'history' : 'confirm')}
                   />
                 ) : (
-                  <Confirm o={asking} what={asking.kind === 'all' ? '전체 묶음 — 고민 리포트 4개와 신년운세' : (what ?? title)} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && onRedeem ? () => setStep('redeem') : undefined} />
+                  <Confirm
+                    o={asking}
+                    what={asking.kind === 'all' ? '전체 묶음 — 고민 리포트 4개와 신년운세' : (what ?? title)}
+                    busy={busy}
+                    onNo={back}
+                    onYes={payNow}
+                    onRestore={!fresh && redeem ? () => setStep('redeem') : undefined}
+                  />
                 )}
               </div>
             ) : (
@@ -696,13 +714,8 @@ export function Premium({
                     어떤 리포트인지 견본 먼저 보기
                   </button>
                 )}
-                {onRedeem && (
-                  <Redeem
-                    onRedeem={onRedeem}
-                    onCoupon={onCoupon}
-                    onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
-                    onDone={restored}
-                  />
+                {redeem && (
+                  <Redeem onRedeem={redeem} onCoupon={onCoupon} onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))} onDone={restored} />
                 )}
               </div>
             )

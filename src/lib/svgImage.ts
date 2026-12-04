@@ -1,4 +1,6 @@
 /** SVG → PNG 저장·공유 (웹툰·정체성 카드 공용) */
+import { TOSS } from '../config/toss.ts';
+import { tossSaveImage } from './toss.ts';
 import { inApp, isIOS } from './inapp.ts';
 
 export const SVG_FONT =
@@ -64,6 +66,11 @@ export function showImage(blob: Blob, title: string, hint?: string) {
  * - 그 밖: 내려받기
  */
 export async function saveImage(blob: Blob, filename: string, title: string): Promise<SaveResult> {
+  if (TOSS) {
+    if (await tossSaveImage(blob, filename)) return 'downloaded';
+    showImage(blob, title);
+    return 'shown';
+  }
   if (inApp()) {
     showImage(blob, title);
     return 'shown';
@@ -83,6 +90,11 @@ export async function saveImage(blob: Blob, filename: string, title: string): Pr
 
 /** 공유 창으로 보내기. 공유 창이 없으면 내려받고, 앱 안 브라우저면 화면에 띄운다 */
 export async function shareOrDownload(blob: Blob, filename: string, title: string, text: string): Promise<SaveResult> {
+  if (TOSS) {
+    if (await tossSaveImage(blob, filename)) return 'downloaded';
+    showImage(blob, title);
+    return 'shown';
+  }
   if (inApp()) {
     showImage(blob, title);
     return 'shown';

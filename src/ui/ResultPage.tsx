@@ -1,4 +1,5 @@
 /** 결과 화면 — 사주 계산·풀이 엔진과 함께 따로 불러온다 (첫 화면을 가볍게) */
+import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BETA_FREE, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
 import { EventGate } from './PurchaseCode.tsx';
@@ -22,8 +23,7 @@ import { ElementsPanel, InteractionsPanel, StrengthPanel } from './Analysis.tsx'
 import { Analyzing } from './Analyzing.tsx';
 import { goToStep } from './BirthForm.tsx';
 import { ElementWheel } from './Charts.tsx';
-import { siteUrl } from '../lib/kakao.ts';
-import { tagged } from '../lib/source.ts';
+import { copySiteLink } from '../lib/kakao.ts';
 import { Chevron, Disclosure, Gloss, GLOSSARY, Lead, scrollMotion, Term } from './common.tsx';
 import { ConcernBridge } from './ConcernBridge.tsx';
 import { DetailCards } from './DetailCards.tsx';
@@ -443,14 +443,10 @@ export default function Result({ input }: { input: BirthInput }) {
     goToStep(1);
   };
   const share = async () => {
-    try {
-      // 생년월일이 든 결과 주소 대신 첫 화면 주소를 복사한다 — 받은 사람은 자기 사주를 넣게 (내 결과는 '최근 본 사주'와 PDF 저장으로 다시 봐요)
-      await navigator.clipboard.writeText(tagged(siteUrl(), 'copy', 'result'));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* 클립보드 불가 */
-    }
+    // 생년월일이 든 결과 주소 대신 첫 화면 주소를 복사한다 — 받은 사람은 자기 사주를 넣게 (내 결과는 '최근 본 사주'와 PDF 저장으로 다시 봐요)
+    if (!(await copySiteLink('copy', 'result'))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const summary = report.sections.find((s) => s.id === 'summary');
@@ -503,11 +499,14 @@ export default function Result({ input }: { input: BirthInput }) {
             정보 수정
           </button>
           <button type="button" className="tap text-accent" onClick={share}>
-            {copied ? '복사됨' : '사이트 링크 복사'}
+            {copied ? '복사됨' : TOSS ? '링크 복사' : '사이트 링크 복사'}
           </button>
-          <button type="button" className="tap text-accent" onClick={() => window.print()}>
-            PDF 저장
-          </button>
+          {/* 토스 웹뷰에서는 인쇄(PDF 저장)가 열리지 않는다 */}
+          {!TOSS && (
+            <button type="button" className="tap text-accent" onClick={() => window.print()}>
+              PDF 저장
+            </button>
+          )}
         </div>
       </div>
 
@@ -533,7 +532,7 @@ export default function Result({ input }: { input: BirthInput }) {
         </div>
       )}
 
-      {(PAYWALL_DEMO || !BETA_FREE) && <EventGate />}
+      {(PAYWALL_DEMO || !BETA_FREE) && !TOSS && <EventGate />}
       <ResultTabs tab={tab} onTab={pickTab} />
 
       {tab === 'free' && (

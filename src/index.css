@@ -127,8 +127,9 @@
   --card-back: #ebe4d4;
   --card-edge: #d8cfbb;
 }
+/* 토스 안 미니앱은 밝은 화면만 쓴다 — 그 빌드는 <html data-theme="light">라서 아래가 걸리지 않는다 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --c-bg: #121110;
     --c-subtle: #1b1a18;

@@ -9,6 +9,7 @@
  * 한 번 방문(탭)에 처음 들어온 값 하나만 기억한다(sessionStorage). 생년월일이 든 결과 주소(#/r?…)는 읽지 않는다.
  * 개인정보처리방침 시행일(SOURCE_FROM)부터만 기억하고 보낸다 — 그 전에는 아무것도 남기지 않는다.
  */
+import { TOSS } from '../config/toss.ts';
 import { inApp } from './inapp.ts';
 import { STORAGE } from './storageKeys.ts';
 
@@ -62,6 +63,8 @@ export function captureSource(now: number = Date.now()): void {
 
 /** 단계별 측정에 붙일 값 (기억해 둔 것이 없으면 빈 값) */
 export function sourceMeta(): Source {
+  // 토스 미니앱으로 들어온 방문 — 주소 꼬리표가 없어서 여기서 표시한다
+  if (TOSS) return { src: 'toss', medium: 'miniapp' };
   try {
     const raw = sessionStorage.getItem(STORAGE.source);
     return raw ? (JSON.parse(raw) as Source) : {};

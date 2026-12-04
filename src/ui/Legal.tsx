@@ -2,6 +2,8 @@
  * 이용약관 · 개인정보처리방침 · 환불 안내 · 요금 안내 — 주소 #/terms · #/privacy · #/refund · #/pricing
  * 실제로 하는 일과 똑같이 적는다. 하는 일이 바뀌면(예: 결제를 열 때) 여기부터 고치고 POLICY_VERSIONS에 새 시행일을 더한다.
  */
+import { TOSS } from '../config/toss.ts';
+import { tossCopy } from '../lib/toss.ts';
 import { useState, type ReactNode } from 'react';
 import { BUSINESS, POLICY_DATE, POLICY_VERSIONS, PRIVACY_DATE } from '../config/business.ts';
 import { BETA_FREE, PRICES } from '../config/plans.ts';
@@ -374,7 +376,7 @@ function Pricing() {
         <Table head={['상품', '내용', '가격']} rows={PRODUCTS.map((p) => [p.name, p.what, <span className="tabular-nums whitespace-nowrap">{won(p.price)}</span>])} />
         <p>가격은 부가가치세를 포함한 값이에요. 정해진 값으로만 결제되며, 사람마다 다른 값을 받지 않아요.</p>
         <p>생년월일만 넣으면 무료로 보는 풀이(사주 원판, 성격, 이번 달 운, 고민마다 한 줄 답과 이유)는 결제와 상관없이 늘 무료예요.</p>
-        <p>
+        <p hidden={TOSS}>
           <b className="text-ink">결제 이벤트 (2026년 12월 31일까지)</b> 결제(유료)하고 후기를 남기면, 결제 한 건마다 고민 리포트(3,900원) 하나를 열 수 있는 무료 코드를 1개 드려요. 후기 내용·점수와
           상관없이 드려요. 전체 묶음(19,900원)은 결제하자마자 드려요. 코드는 3,900원짜리 고민 리포트 하나만 열고, 한 번만 쓸 수 있고, 친구에게 선물해도 돼요. 준비한 코드가 다 나가면 이벤트는 일찍
           끝나요.
@@ -384,13 +386,13 @@ function Pricing() {
         <ul className="list-disc space-y-1.5 pl-5">
           <li>결제가 끝나면 그 화면에서 바로 리포트가 열려요. 따로 배송하거나 기다리는 것은 없어요.</li>
           <li>결제한 날부터 1년 동안 같은 사람(같은 양력 생일)의 결과 화면에서 다시 볼 수 있어요. 출생 시각·출생지를 고쳐도 다시 결제하지 않아요.</li>
-          <li>다른 기기에서는 결제 후 받은 구매 코드(MG-XXXX-XXXX)를 넣으면 열려요.</li>
+          {!TOSS && <li>다른 기기에서는 결제 후 받은 구매 코드(MG-XXXX-XXXX)를 넣으면 열려요.</li>}
           <li>자동 결제·정기 결제·포인트 충전은 없어요. 한 번 결제하면 그것으로 끝이에요.</li>
         </ul>
       </Sec>
       <Sec n={3} h="결제 수단과 환불">
         <p>
-          신용·체크카드와 간편결제를 쓸 수 있어요(결제를 열 때 확정해요). 환불 기준은{' '}
+          {TOSS ? '토스 인앱 결제를 써요.' : '신용·체크카드와 간편결제를 쓸 수 있어요(결제를 열 때 확정해요).'} 환불 기준은{' '}
           <a className="underline" href="#/refund">
             환불 안내
           </a>
@@ -417,6 +419,42 @@ function CustomerCenter() {
   );
 }
 
+/** 토스 안 미니앱에서 달라지는 점 — 문서마다 맨 위에 먼저 알린다 (아래 본문과 다른 곳은 이 안내가 먼저예요) */
+const TOSS_NOTE: Record<LegalDoc, string[]> = {
+  terms: [
+    '토스 앱 안에서 쓰는 명경사주에는 이 약관과 함께 토스의 미니앱 이용 정책이 적용돼요.',
+    '유료 리포트는 토스 인앱 결제로만 살 수 있어요. 구매 코드·무료 코드·결제 이벤트는 토스 안에서는 쓰지 않아요.',
+    '산 리포트는 토스 계정에 이어져요.',
+  ],
+  privacy: [
+    '토스 안에서는 토스가 주는 사용자 구분값(이 미니앱에서만 쓰는 무작위 값)으로 구매 기록을 찾아요. 이름·전화번호는 받지 않아요.',
+    '결제는 토스 인앱 결제(애플 앱스토어·구글 플레이)가 처리하고, 회사는 카드 정보나 구매자 이름·연락처를 받지 않아요.',
+    '토스 안에서는 메타 픽셀과 카카오톡 공유 도구를 쓰지 않아요. 화면 파일은 토스(비바리퍼블리카)의 서버에서 내려받아요.',
+  ],
+  refund: [
+    '토스 안에서 결제한 리포트의 환불은 앱마켓 정책을 따라요.',
+    '안드로이드: 토스 앱의 결제 내역에서 ‘환불받기’로 요청해 주세요. 회사가 확인하고, 마지막 결정은 구글 플레이가 해요.',
+    '아이폰: 환불은 애플이 직접 결정해요. 애플 고객지원의 ‘문제 신고’에서 요청해 주세요.',
+    '같은 리포트가 두 번 결제됐거나 결제했는데 열리지 않았다면 고객센터로 알려 주세요. 확인해서 환불을 돕거나 바로 열어 드려요.',
+  ],
+  pricing: [
+    '토스 안에서는 토스 인앱 결제로만 결제해요. 값은 아래 표와 같고, 결제 화면에 나오는 금액이 최종 금액이에요.',
+    '다른 휴대폰에서도 같은 토스 계정으로 들어오면 산 리포트가 열려요. 구매 코드는 쓰지 않아요.',
+  ],
+};
+function TossNote({ doc }: { doc: LegalDoc }) {
+  return (
+    <div className="panel mt-6" data-toss-note>
+      <p className="text-ui font-bold text-ink">토스 안에서 쓸 때</p>
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-label text-ink-2">
+        {TOSS_NOTE[doc].map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function Legal({ doc }: { doc: LegalDoc }) {
   return (
     <article className="wrap pt-8 pb-20">
@@ -430,6 +468,7 @@ export function Legal({ doc }: { doc: LegalDoc }) {
       <h1 className="mt-6 text-display text-ink">{LEGAL_TITLE[doc]}</h1>
       {/* 요금 안내에는 시행일을 두지 않는다 (지금 팔고 있는 값이다). 개인정보처리방침은 그 문서의 시행일을 따로 쓴다 */}
       {doc !== 'pricing' && <p className="mt-2 text-label text-sub">시행일 {doc === 'privacy' ? PRIVACY_DATE : POLICY_DATE}</p>}
+      {TOSS && <TossNote doc={doc} />}
       {doc === 'terms' ? <Terms /> : doc === 'privacy' ? <Privacy /> : doc === 'refund' ? <Refund /> : <Pricing />}
     </article>
   );
@@ -450,7 +489,7 @@ function HelpLink({ email }: { email: string }) {
     '어떤 문제가 있었나요?',
     '',
     '',
-    `구매 코드: ${code || '(있으면 적어 주세요)'}`,
+    ...(TOSS ? [] : [`구매 코드: ${code || '(있으면 적어 주세요)'}`]),
     '결제한 날짜와 시각: ',
     '결제 금액·결제수단: ',
     '',
@@ -464,13 +503,17 @@ function HelpLink({ email }: { email: string }) {
         <p className="text-cap text-sub">결제했는데 열리지 않거나 오류가 났다면 알려 주세요.</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <a href={href} className="btn-small">
-          메일로 문의
-        </a>
+        {/* 토스 웹뷰에서는 메일 앱이 열리지 않을 수 있어 주소 복사만 둔다 */}
+        {!TOSS && (
+          <a href={href} className="btn-small">
+            메일로 문의
+          </a>
+        )}
         <button
           type="button"
           className="btn-small"
           onClick={async () => {
+            if (TOSS) return setCopied(await tossCopy(email));
             try {
               await navigator.clipboard.writeText(email);
               setCopied(true);
@@ -496,7 +539,7 @@ export function BusinessFooter() {
     ['통신판매업 신고', b.mailOrderNo || pending],
     ['주소', b.address || pending],
     ['연락처', [b.phone, b.email].filter(Boolean).join(' · ') || pending],
-    ['호스팅', 'GitHub, Inc.'],
+    ['호스팅', TOSS ? '(주)비바리퍼블리카 (토스)' : 'GitHub, Inc.'],
   ];
   return (
     <div className="mt-5 space-y-3">
@@ -525,7 +568,7 @@ export function BusinessFooter() {
             {k} {v}
           </span>
         ))}
-        {b.regNo && (
+        {b.regNo && !TOSS && (
           <>
             {' · '}
             <a className="underline" href={`https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${b.regNo.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">

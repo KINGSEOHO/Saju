@@ -1,3 +1,4 @@
+import { TOSS } from '../config/toss.ts';
 import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { accountApi } from '../lib/account.ts';
 import { GiftBox } from './PurchaseCode.tsx';
@@ -245,7 +246,7 @@ function ReviewTab({ a }: { a: SajuAnalysis }) {
     }
     setState(r);
     // 결제 이벤트 — 유료 결제를 한 사람이면 무료 코드 하나 (후기 내용·점수와 상관없이)
-    if (PAYWALL_DEMO || !BETA_FREE) {
+    if ((PAYWALL_DEMO || !BETA_FREE) && !TOSS) {
       const g = await accountApi.claimGift().catch(() => null);
       if (g?.ok) setGift(g.gift);
     }

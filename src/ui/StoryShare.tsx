@@ -5,6 +5,7 @@
  *  - 카카오톡(1080×1080): 같은 컷과 한 줄 정체성을 담은 정사각 카드를 카카오에 올려 메시지 사진으로 쓴다
  * 인스타그램은 웹에서 스토리 편집 화면을 바로 여는 방법을 막아 두어, 휴대폰 공유 창으로 넘긴다.
  */
+import { TOSS } from '../config/toss.ts';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ageGroup } from '../comic/ctx.ts';
 import { textWidth, wrapBalanced } from '../comic/text.ts';
@@ -12,7 +13,7 @@ import { EL_COLOR, INK, Toon } from '../comic/toon.tsx';
 import type { Actor } from '../comic/types.ts';
 import { BRANCHES, STEMS, type SajuAnalysis } from '../engine/index.ts';
 import { send, sessionId } from '../lib/api.ts';
-import { shareKakao, siteUrl } from '../lib/kakao.ts';
+import { copySiteLink, shareKakao, shareLink, siteUrl } from '../lib/kakao.ts';
 import { tagged } from '../lib/source.ts';
 import { externalHint, IN_APP_NAME, inApp, openExternal } from '../lib/inapp.ts';
 import { downloadBlob, escXml, saveImage, showImage, SVG_FONT, SVG_SERIF, svgStringToPng } from '../lib/svgImage.ts';
@@ -292,7 +293,13 @@ function readCast(svg: SVGSVGElement | null): Cast {
   return { me: get('me'), mirror: get('mirror') };
 }
 
-export const siteLabel = () => siteUrl().replace(/^https?:\/\//, '').replace(/\/$/, '');
+/** 카드 사진 아래에 찍는 주소 — 토스 미니앱에서는 우리 사이트 주소 대신 토스에서 찾는 이름을 찍는다 (자사 사이트로 이끌 수 없다) */
+export const siteLabel = () =>
+  TOSS
+    ? '토스에서 명경사주 검색'
+    : siteUrl()
+        .replace(/^https?:\/\//, '')
+        .replace(/\/$/, '');
 
 export interface ShareKit {
   /** 스토리 사진(1080×1920) */
@@ -340,12 +347,7 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
   const squareFile = async () => fresh()?.square ?? makeSquare();
   /** 인스타 스토리의 '링크' 스티커에 바로 붙일 수 있게 주소를 복사해 둔다 */
   const copySite = async () => {
-    try {
-      await navigator.clipboard.writeText(tagged(siteUrl(), 'instagram', 'story', 'story'));
-      return true;
-    } catch {
-      return false;
-    }
+    return copySiteLink('instagram', 'story', 'story');
   };
 
   const linkTip = (copied: boolean) =>
@@ -474,6 +476,7 @@ const INVITE = '명경사주에서 내 사주를 봤는데, 좋은 말만 해 �
 function InviteFriend() {
   const [note, setNote] = useState('');
   const invite = async () => {
+    if (TOSS) return void (await shareLink(INVITE, 'invite'));
     const url = siteUrl();
     try {
       if (navigator.share) {

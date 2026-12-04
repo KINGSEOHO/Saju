@@ -4,6 +4,8 @@
  *   카카오 SDK로 카드 모양 메시지를 보낸다. (카카오 개발자 콘솔에 사이트 도메인을 등록해야 한다)
  * - 키가 없거나 SDK를 못 불러오면 휴대폰 공유 창(여기서 카카오톡 선택), 그것도 없으면 링크 복사.
  */
+import { TOSS } from '../config/toss.ts';
+import { tossCopy, tossShare, tossShareLink } from './toss.ts';
 import { tagged } from './source.ts';
 
 const KEY = (import.meta.env.VITE_KAKAO_KEY as string | undefined) ?? '';
@@ -53,6 +55,8 @@ export type ShareResult = 'kakao' | 'sheet' | 'copied' | 'cancelled' | 'failed';
 
 /** image: 이 사람만의 카드 사진 — 카카오에 올려 메시지 사진으로 쓰고, 실패하면 사이트 기본 미리보기 사진 */
 export async function shareKakao(o: { title: string; description: string; image?: File; campaign?: string }): Promise<ShareResult> {
+  // 토스 미니앱에서는 카카오 SDK(우리 사이트 주소로 등록됨)를 쓰지 않고 토스 링크를 휴대폰 공유 창으로 보낸다
+  if (TOSS) return tossShare(`${o.title}\n${o.description}`);
   const url = siteUrl();
   const link = tagged(url, 'kakao', o.campaign);
   const k = await loadKakao();
@@ -82,6 +86,7 @@ export async function shareKakao(o: { title: string; description: string; image?
 
 /** 휴대폰 공유 창 → 없으면 링크 복사 */
 export async function shareLink(text: string, campaign?: string): Promise<ShareResult> {
+  if (TOSS) return tossShare(text);
   const url = siteUrl();
   if (navigator.share) {
     try {
@@ -96,5 +101,19 @@ export async function shareLink(text: string, campaign?: string): Promise<ShareR
     return 'copied';
   } catch {
     return 'failed';
+  }
+}
+
+/** 첫 화면 주소를 복사한다 — 토스 미니앱에서는 토스에서 열리는 공유 링크를 복사한다 (우리 사이트로 내보내지 않는다) */
+export async function copySiteLink(source: string, campaign?: string, medium?: string): Promise<boolean> {
+  if (TOSS) {
+    const url = await tossShareLink();
+    return url ? tossCopy(url) : false;
+  }
+  try {
+    await navigator.clipboard.writeText(tagged(siteUrl(), source, campaign, medium));
+    return true;
+  } catch {
+    return false;
   }
 }

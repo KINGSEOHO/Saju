@@ -37,6 +37,10 @@ export const STORAGE = {
   source: 'mg_source_v1',
   /** 결제할 때 넣은 구매자 정보 — 손님이 '이 기기에 기억하기'를 골랐을 때만 (lib/buyerMemo.ts) */
   buyer: 'mg_buyer_v1',
+  /** 토스 미니앱 — 주문서를 열기 전에 적어 둔 '사려던 것' (지급이 끊겼을 때 다시 지급, lib/tossApi.ts) */
+  tossWaiting: 'mg_toss_waiting_v1',
+  /** 토스 미니앱 — 이미 지급한 주문 번호 */
+  tossGranted: 'mg_toss_granted_v1',
 } as const;
 
 /** 사람·날짜마다 이름이 달라지는 기록의 앞부분 */

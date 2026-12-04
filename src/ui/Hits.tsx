@@ -1,4 +1,6 @@
 /** 명경이가 맞혀 볼게요 — 사주만 보고 평소의 나를 맞혀 보는 퀴즈 (답은 이 기기에만 저장) */
+import { TOSS } from '../config/toss.ts';
+import { shareLink } from '../lib/kakao.ts';
 import { useMemo, useState } from 'react';
 import type { SajuAnalysis } from '../engine/index.ts';
 import { buildHits, type Hit } from '../report/hits.ts';
@@ -63,6 +65,7 @@ export function HitsCard({ a }: { a: SajuAnalysis }) {
   const site = `${window.location.origin}${window.location.pathname}`;
   const share = async () => {
     const text = `명경사주가 내 사주만 보고 평소 모습을 ${done.length}개 중 ${yes + some}개 맞혔어! 너도 맞혀 봐`;
+    if (TOSS) return void (await shareLink(text, 'hits'));
     try {
       if (navigator.share) {
         await navigator.share({ title: '명경사주', text, url: site });

@@ -46,6 +46,8 @@ describe('이용자 기록 이름표는 바뀌지 않는다', () => {
       textSize: 'mg_text_size_v1',
       source: 'mg_source_v1',
       buyer: 'mg_buyer_v1',
+      tossWaiting: 'mg_toss_waiting_v1',
+      tossGranted: 'mg_toss_granted_v1',
     });
     expect(STORAGE_PREFIX).toEqual({ hits: 'myeong-hits:', gaeunRoutine: 'gaeun-routine-' });
   });

@@ -3,6 +3,7 @@
  * 다섯 고민이 모두 같은 모양(report/concern.ts의 ConcernReport)이라 화면도 하나로 그린다.
  * 궁합·재회 줄은 상대 정보를 넣는 화면(Match.tsx)을 그대로 쓴다.
  */
+import { TOSS } from '../config/toss.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { analyze, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { generateReport } from '../report/generate.ts';
@@ -529,7 +530,8 @@ function CodeBox({ u }: { u: Unlock }) {
       live = false;
     };
   }, [n]);
-  if (!u.account || !u.purchases.length) return null;
+  // 토스 미니앱에서는 구매 코드를 쓰지 않는다 (토스 계정으로 구분)
+  if (TOSS || !u.account || !u.purchases.length) return null;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(u.account!.code);
@@ -644,7 +646,7 @@ export function ConcernTop({ a }: { a: SajuAnalysis }) {
   const u = useUnlock(sajuKey(a), seasonKey(a));
   return (
     <>
-      {PAYWALL_DEMO && !PAY_LIVE && <DemoBox u={u} />}
+      {PAYWALL_DEMO && !PAY_LIVE && !TOSS && <DemoBox u={u} />}
       <CodeBox u={u} />
     </>
   );

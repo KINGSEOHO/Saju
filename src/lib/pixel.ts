@@ -8,6 +8,7 @@
  * 시안(PAYWALL_DEMO)·미리보기에서는 보내지 않는다.
  */
 import { PAYWALL_DEMO } from '../config/plans.ts';
+import { TOSS } from '../config/toss.ts';
 import type { FunnelMeta, Step } from './funnel.ts';
 
 const ID = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) ?? '').trim();
@@ -42,7 +43,8 @@ export function pixelUrl(id: string, step: Step, meta: FunnelMeta, page: string,
 
 /** 단계별 측정(lib/funnel.ts)이 부른다 — 켜져 있지 않으면 아무것도 하지 않는다 */
 export function pixel(step: Step, meta: FunnelMeta = {}): void {
-  if (!ID || PAYWALL_DEMO || typeof window === 'undefined') return;
+  // 토스 미니앱에서는 보내지 않는다 (광고 측정은 토스가 주는 도구만)
+  if (!ID || PAYWALL_DEMO || TOSS || typeof window === 'undefined') return;
   const now = Date.now();
   if (now < PIXEL_FROM) return;
   const url = pixelUrl(ID, step, meta, `${location.origin}${location.pathname}`, now);

@@ -1,3 +1,4 @@
+import { TOSS } from './config/toss.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { type BirthInput } from './engine/index.ts';
 import { flushQueue } from './lib/api.ts';
@@ -35,7 +36,7 @@ type Route = { name: 'home' } | { name: 'start'; step: number } | { name: 'resul
 
 function parseRoute(): Route {
   const h = window.location.hash.replace(/^#/, '');
-  if (h.startsWith('/admin')) return { name: 'admin' };
+  if (h.startsWith('/admin') && !TOSS) return { name: 'admin' };
   const legal = h.match(/^\/(terms|privacy|refund|pricing)\b/);
   if (legal) return { name: 'legal', doc: legal[1] as LegalDoc };
   if (h.startsWith('/start')) {
@@ -125,17 +126,22 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <ReviewBanner />
-      <PurchaseCodeDialog />
+      {!TOSS && <ReviewBanner />}
+      {!TOSS && <PurchaseCodeDialog />}
       <header data-sticky-head className="no-print sticky top-0 z-30 border-b border-line bg-bg">
-        <div className="wrap flex h-14 items-center justify-between">
-          <a href="#/" className="flex items-center gap-2">
-            <span aria-hidden className="seal size-[22px] self-center text-[9px]">
-              <span>明</span>
-              <span>鏡</span>
-            </span>
-            <span className="hanja text-[19px] font-bold text-ink">명경사주</span>
-          </a>
+        <div className={`wrap flex items-center justify-between ${TOSS ? 'h-12' : 'h-14'}`}>
+          {/* 토스 미니앱은 위에 토스의 이름·로고 줄이 따로 있어서 우리 로고를 한 번 더 그리지 않는다 */}
+          {TOSS ? (
+            <span />
+          ) : (
+            <a href="#/" className="flex items-center gap-2">
+              <span aria-hidden className="seal size-[22px] self-center text-[9px]">
+                <span>明</span>
+                <span>鏡</span>
+              </span>
+              <span className="hanja text-[19px] font-bold text-ink">명경사주</span>
+            </a>
+          )}
           <div className="flex items-center gap-4">
             <TextSize />
             {route.name === 'result' && (
@@ -316,7 +322,7 @@ function Home() {
             </button>
           </div>
         )}
-        {year && (
+        {year && !TOSS && (
           <div className="panel mt-3 flex items-center gap-4">
             <span className="hanja flex shrink-0 flex-col items-center justify-center rounded-xl border border-ink/70 px-3 py-2 text-[26px] leading-[1.1] font-bold text-ink" aria-hidden>
               <span>丁</span>

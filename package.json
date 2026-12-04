@@ -9,6 +9,8 @@
     "dev:web": "vite",
     "dev:api": "node --disable-warning=ExperimentalWarning server/index.mjs --dev",
     "build": "tsc --noEmit && vite build",
+    "dev:toss": "VITE_TOSS=1 VITE_PAYWALL_DEMO=1 vite --port 5191",
+    "build:toss": "VITE_TOSS=1 vite build && VITE_TOSS=1 ait build",
     "start": "node --disable-warning=ExperimentalWarning server/index.mjs --prod",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -24,6 +26,8 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@apps-in-toss/devtools": "^3.12.1",
+    "@apps-in-toss/web-framework": "^3.12.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.0",
