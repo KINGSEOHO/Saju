@@ -105,9 +105,9 @@ describe('다른 규칙과 섞이지 않게', () => {
   });
 });
 
-describe('시행일 — 7일 전부터 알리고 2026년 12월 11일(한국 시각)부터 켠다', () => {
+describe('시행일 — 2026년 12월 5일(한국 시각)부터 켠다', () => {
   it('시행일 0시 전에는 꺼져 있고, 0시부터 켜진다', () => {
-    expect(new Date(CARDS_FROM).toISOString()).toBe('2026-12-10T15:00:00.000Z');
+    expect(new Date(CARDS_FROM).toISOString()).toBe('2026-12-04T15:00:00.000Z');
     expect(cardsLive(CARDS_FROM - 1)).toBe(false);
     expect(cardsLive(CARDS_FROM)).toBe(true);
   });
@@ -116,7 +116,7 @@ describe('시행일 — 7일 전부터 알리고 2026년 12월 11일(한국 시�
     const before = Date.UTC(2026, 11, 4);
     expect(effectiveDate(false, before)).toBe('2026년 11월 19일');
     expect(effectiveDate(true, before)).toBe('2026년 12월 1일');
-    expect(effectiveDate(false, CARDS_FROM)).toBe('2026년 12월 11일');
-    expect(effectiveDate(true, CARDS_FROM)).toBe('2026년 12월 11일');
+    expect(effectiveDate(false, CARDS_FROM)).toBe('2026년 12월 5일');
+    expect(effectiveDate(true, CARDS_FROM)).toBe('2026년 12월 5일');
   });
 });

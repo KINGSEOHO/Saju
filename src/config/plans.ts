@@ -111,10 +111,10 @@ export const TRIM_FREE = PAYWALL_DEMO || !BETA_FREE;
  *  - 무료: 결론과 근거, '평소의 나' 질문, 풀이 리포트 카드 전체, 인생 웹툰 1화, 나머지 카드 6장의 앞부분, 만세력의 원국표·시간 보정 내역·용어 사전
  *  - 잠금: 운의 흐름 · MBTI×사주 · 지금 하는 일과 나 · 교차 검증 · 전문 분석 · 만세력(세부 표)의 나머지, 인생 웹툰 2~4화
  * 가린 글은 결제 전에는 화면에 넣지 않는다 (회색 줄만 그린다).
- * 시행일(CARDS_FROM, 2026-12-11 한국 시각 0시)부터 켜진다 — 약관·요금 안내에 7일 전부터 알린 뒤에. 시안에서는 늘 켜져 있다.
+ * 시행일(CARDS_FROM, 2026-12-05 한국 시각 0시)부터 켜져 있다 — 예고 기간 없이 바로 켜기로 사용자가 정했다. 시안에서는 늘 켜져 있다.
  */
-export const CARDS_FROM = Date.UTC(2026, 11, 10, 15);
-export const CARDS_FROM_LABEL = '12월 11일';
+export const CARDS_FROM = Date.UTC(2026, 11, 4, 15);
+export const CARDS_FROM_LABEL = '12월 5일';
 /** 카드 상품을 파는 중인지 — 새 기록(질문 답·카드·웹툰·연령대)도 이때부터 남긴다 (처리방침 시행일이 같다) */
 export const cardsLive = (now = Date.now()) => PAYWALL_DEMO || now >= CARDS_FROM;
 export const CARDS_LOCK = TRIM_FREE && cardsLive();

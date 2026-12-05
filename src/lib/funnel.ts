@@ -73,7 +73,7 @@ function seen(key: string): boolean {
  */
 export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
   const key = [step, meta.item, meta.offer, meta.card].filter((x) => x !== undefined && x !== '').join(':');
-  // 새 기록(질문 답·카드·웹툰)과 연령대는 처리방침 시행일(2026-12-11)부터
+  // 새 기록(질문 답·카드·웹툰)과 연령대는 처리방침 시행일(2026-12-05)부터
   const live = cardsLive();
   if (!live && (PLAY_EVENTS as Step[]).includes(step)) return;
   if (once && seen(key)) return;
