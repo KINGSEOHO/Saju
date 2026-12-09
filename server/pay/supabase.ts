@@ -43,6 +43,7 @@ interface PurchaseRow {
   refunded: number;
   year: number | null;
   payment_id: string | null;
+  promo?: string | null;
   at: number;
 }
 const fromRow = (r: PurchaseRow): StoredPurchase => ({
@@ -54,6 +55,7 @@ const fromRow = (r: PurchaseRow): StoredPurchase => ({
   ...(r.refunded ? { refunded: r.refunded } : {}),
   ...(r.year ? { year: r.year } : {}),
   ...(r.payment_id ? { paymentId: r.payment_id } : {}),
+  ...(r.promo ? { promo: r.promo } : {}),
 });
 
 const store: Store = {
@@ -68,9 +70,20 @@ const store: Store = {
   async setAlias(from, to) {
     await db('pay_aliases', { method: 'POST', body: JSON.stringify({ old_code: from, new_code: to }) }, 'resolution=merge-duplicates,return=minimal');
   },
-  purchases: async (code) => (await rows<PurchaseRow>(`pay_purchases?code=eq.${q(code)}&select=kind,item,target,amount,refunded,year,payment_id,at&order=id`)).map(fromRow),
+  purchases: async (code) => (await rows<PurchaseRow>(`pay_purchases?code=eq.${q(code)}&select=kind,item,target,amount,refunded,year,payment_id,promo,at&order=id`)).map(fromRow),
   async addPurchase(code, p) {
-    const body = { code, kind: p.kind, item: p.item, target: p.target, amount: p.amount, refunded: p.refunded ?? 0, year: p.year ?? null, payment_id: p.paymentId ?? null, at: p.at };
+    const body = {
+      code,
+      kind: p.kind,
+      item: p.item,
+      target: p.target,
+      amount: p.amount,
+      refunded: p.refunded ?? 0,
+      year: p.year ?? null,
+      payment_id: p.paymentId ?? null,
+      at: p.at,
+      ...(p.promo ? { promo: p.promo } : {}),
+    };
     const r = await db('pay_purchases', { method: 'POST', body: JSON.stringify(body) });
     if (!r.ok) throw new Error(`db ${r.status}`);
   },

@@ -6,7 +6,7 @@ import { TOSS } from '../config/toss.ts';
 import { tossCopy } from '../lib/toss.ts';
 import { useState, type ReactNode } from 'react';
 import { BUSINESS, POLICY_DATE, POLICY_VERSIONS, PRIVACY_DATE } from '../config/business.ts';
-import { BETA_FREE, PRICES } from '../config/plans.ts';
+import { BETA_FREE, PRICES, PROMO } from '../config/plans.ts';
 import { clearAllLocal, deviceIdForRequest, STORAGE } from '../lib/storageKeys.ts';
 
 export type LegalDoc = 'terms' | 'privacy' | 'refund' | 'pricing';
@@ -384,7 +384,12 @@ function Pricing() {
       )}
       <Sec n={1} h="상품과 가격">
         <Table head={['상품', '내용', '가격']} rows={PRODUCTS.map((p) => [p.name, p.what, <span className="tabular-nums whitespace-nowrap">{won(p.price)}</span>])} />
-        <p>가격은 부가가치세를 포함한 값이에요. 정해진 값으로만 결제되며, 사람마다 다른 값을 받지 않아요.</p>
+        <p>가격은 부가가치세를 포함한 값이에요. 정해진 값으로만 결제되며, 사람마다 다른 값을 받지 않아요. 행사로 나눠 드린 할인 코드를 넣었을 때만 아래처럼 깎여요.</p>
+        <p hidden={TOSS}>
+          <b className="text-ink">할인 코드 ({PROMO.untilLabel}까지)</b> 행사로 나눠 드린 할인 코드를 잠금 화면의 ‘코드 넣기’에 넣으면 위 상품을 모두 반값에 살 수 있어요(10원 단위로 맞춰요). 구매 코드
+          하나에 결제 한 건만 할인돼요. 다른 혜택과 함께 쓸 수 없고, 할인 코드로 산 결제는 아래 결제 이벤트에 들지 않아요. 이용 기간과 환불 기준은 정가로 살 때와 같고, 환불은 실제로 낸 금액을
+          돌려드려요.
+        </p>
         <p>
           생년월일만 넣으면 무료로 보는 풀이(한 줄 결론과 근거, 평소의 나 맞혀 보기, 풀이 리포트, 인생 웹툰 1화, 사주 원판과 시간 보정 내역, 이번 달 운의 제목과 점수, 고민마다 한 줄 답과 이유)는
           결제와 상관없이 늘 무료예요. <b className="text-ink">2026년 12월 5일부터</b> 그 밖의 세부 풀이 카드(운의 흐름, MBTI × 사주, 지금 하는 일과 나, 교차 검증, 전문 분석, 만세력 세부 표)와 인생

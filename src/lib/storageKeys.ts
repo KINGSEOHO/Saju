@@ -41,6 +41,8 @@ export const STORAGE = {
   tossWaiting: 'mg_toss_waiting_v1',
   /** 토스 미니앱 — 이미 지급한 주문 번호 */
   tossGranted: 'mg_toss_granted_v1',
+  /** 손님이 넣은 할인 코드 (lib/promo.ts) */
+  promo: 'mg_promo_v1',
 } as const;
 
 /** 사람·날짜마다 이름이 달라지는 기록의 앞부분 */

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { analyze, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { generateReport } from '../report/generate.ts';
 import { popSheetState, pushSheetState, Sheet } from './Sheet.tsx';
-import { PAYWALL_DEMO, PRICES } from '../config/plans.ts';
+import { PAYWALL_DEMO, PRICES, PROMO } from '../config/plans.ts';
 import { accountApi, resetDemo, type Gift } from '../lib/account.ts';
 import { GiftBox } from './PurchaseCode.tsx';
 import { clearFunnel, funnelLog, ITEM_LABEL, STEP_LABEL } from '../lib/funnel.ts';
@@ -369,7 +369,7 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
       locked={CAN_PAY ? sealed : undefined}
       outline={detailOutline(c)}
       teaser={yearPeek(a, c, id) ?? teaserOf(id, seasonKey(a).year)}
-      offers={concernOffers(u.ent, id)}
+      offers={u.deal(concernOffers(u.ent, id))}
       fresh={u.ent.first}
       onTake={(o, buyer) => u.buy(o, id, undefined, buyer)}
       onRedeem={u.redeem}
@@ -649,6 +649,11 @@ export function ConcernTop({ a }: { a: SajuAnalysis }) {
     <>
       {PAYWALL_DEMO && !PAY_LIVE && !TOSS && <DemoBox u={u} />}
       <CodeBox u={u} />
+      {u.promo && (
+        <p className="panel mb-6 text-label text-ink-2" data-promo-on>
+          <b className="text-ink">{PROMO.name}를 넣었어요.</b> 무엇을 사든 결제 한 건이 반값이에요. 잠금 화면의 구매 버튼에 깎인 값이 보여요. {PROMO.untilLabel}까지 쓸 수 있어요.
+        </p>
+      )}
     </>
   );
 }

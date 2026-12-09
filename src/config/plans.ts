@@ -55,6 +55,17 @@ const WEB_PRICES = {
   cards: 2900,
 };
 export const PRICES = import.meta.env.VITE_TOSS === '1' ? TOSS_PRICES : WEB_PRICES;
+
+/**
+ * 할인 코드 — 누구나 같은 글자를 넣는 공개 코드. 모든 상품이 반값이고, 구매 코드 하나에 결제 한 건만 할인된다.
+ * 2027년 1월 31일(한국 시각)까지. 토스 안 미니앱에서는 쓰지 않는다. 값은 서버가 다시 계산한다 (lib/entitlements.ts checkPurchase).
+ */
+export const PROMO = { code: 'MG50', name: '50% 할인 코드', until: Date.UTC(2027, 0, 31, 15), untilLabel: '2027년 1월 31일' };
+/** 할인된 값 — 10원 단위로 맞춘다 */
+export const promoPrice = (list: number) => Math.round(list / 2 / 10) * 10;
+export const promoLive = (now = Date.now()) => now < PROMO.until;
+/** 'mg 50' → 'MG50' (그 코드가 아니면 null) */
+export const normalizePromo = (raw: string) => (raw.toUpperCase().replace(/[^0-9A-Z]/g, '') === PROMO.code ? PROMO.code : null);
 /**
  * 결제 규칙 스위치 — PG 심사에 맞춰 출시 때는 '정해진 상품표' 그대로 판다 (2026-10 결정).
  *  - welcome: 첫 결제 1,900원 혜택. PG 승인 뒤에 켠다 (켤 때 정가 3,900원도 함께 보여 준다).

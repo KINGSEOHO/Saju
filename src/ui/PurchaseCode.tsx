@@ -221,7 +221,7 @@ export function EventPopup({ left }: { left: number }) {
         </h2>
         <p className="mt-2 text-label text-ink-2">
           12월 31일까지 결제하고 맨 아래 후기를 남기면 고민 리포트(3,900원짜리) <b className="text-ink">무료 코드 1개</b>를 드려요. 후기 내용·점수와 상관없이 드려요. 전체 묶음(19,900원)을 사면
-          결제하자마자 친구에게 줄 코드를 드려요. ‘카드 전부 열기’(2,900원) 결제는 들지 않아요.
+          결제하자마자 친구에게 줄 코드를 드려요. ‘카드 전부 열기’(2,900원) 결제와 할인 코드로 산 결제는 들지 않아요.
         </p>
         <p className="mt-3 text-cap text-sub">
           남은 코드 <b className="text-ink tabular-nums">{left}</b>개 · 다 떨어지면 이벤트가 끝나요.

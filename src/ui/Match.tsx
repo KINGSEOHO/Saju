@@ -402,7 +402,7 @@ function usePartnerLock(a: SajuAnalysis, b: SajuAnalysis) {
   const pk = partnerKey(b);
   return {
     locked: CAN_PAY ? !partnerOpen(u.ent, pk) : undefined,
-    offers: partnerOffers(u.ent, pk),
+    offers: u.deal(partnerOffers(u.ent, pk)),
     fresh: u.ent.first,
     onTake: (o: Parameters<typeof u.buy>[0], buyer?: Buyer) => u.buy(o, null, pk, buyer),
     onRedeem: u.redeem,

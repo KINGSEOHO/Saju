@@ -18,7 +18,9 @@ import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
 import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult, type PayMethod, type PayResult, type RedeemResult } from '../lib/account.ts';
 import { loadBuyer, rememberBuyer } from '../lib/buyerMemo.ts';
-import { entOf, purchaseOf, type Offer, type SeasonKey } from '../lib/entitlements.ts';
+import { entOf, promoUsed, purchaseOf, withPromo, type Offer, type SeasonKey } from '../lib/entitlements.ts';
+import { applyPromo, notePromoUsed, promoOn } from '../lib/promo.ts';
+import { PROMO } from '../config/plans.ts';
 import { track, type FunnelMeta } from '../lib/funnel.ts';
 import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
@@ -97,9 +99,15 @@ function LockedBlur({ outline }: { outline?: string[] }) {
 /** 이 사주의 이용권 + 구매 기록 — 고민 리포트와 궁합·재회가 함께 쓴다. season: 신년운세(올해 운세)를 보는 해 */
 export function useUnlock(saju: string, season: SeasonKey) {
   const acct = useAccount();
+  notePromoUsed(promoUsed(acct.purchases));
+  const promo = promoOn();
   return {
     ...acct,
     ent: entOf(acct.purchases, saju, season),
+    /** 할인 코드를 넣은 손님인지 (기간 안 · 아직 안 씀) */
+    promo,
+    /** 선택지에 할인 코드를 반영한다 — 넣지 않았으면 그대로 */
+    deal: (offers: Offer[]) => (promo ? withPromo(offers) : offers),
     /** 결제 — 이미 열렸거나 값이 바뀌었으면 결제하지 않고 까닭을 돌려준다 */
     buy: (o: Offer, id: ConcernId | null, pk?: string, buyer?: Buyer) => acct.pay(purchaseOf(o, saju, id, pk, season.year), season, buyer),
     /** 무료 코드로 고민 하나 열기 */
@@ -376,9 +384,12 @@ function Redeem({
   onDone,
   onCoupon,
   onCouponDone,
+  onPromo,
   open: start = false,
   onBack,
 }: {
+  /** 할인 코드를 넣었을 때 */
+  onPromo?: () => void;
   onRedeem: (code: string) => Promise<RedeemResult>;
   onDone: (r: RedeemResult) => void;
   onCoupon?: (code: string) => Promise<CouponResult>;
@@ -393,7 +404,7 @@ function Redeem({
   if (!open)
     return (
       <button type="button" className="link mx-auto mt-4 block text-label" onClick={() => setOpen(true)}>
-        다른 휴대폰에서 이미 샀나요? 구매 코드 넣기
+        구매 코드나 할인 코드가 있나요? 코드 넣기
       </button>
     );
   return (
@@ -403,6 +414,16 @@ function Redeem({
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
+        // 할인 코드 — 값만 바꾸고 끝 (서버에 보내는 것은 결제할 때)
+        const promo = applyPromo(code);
+        if (promo !== 'no') {
+          if (promo === 'expired') return setMsg('사용 기간이 지난 코드예요.');
+          if (promo === 'used') return setMsg('할인 코드는 구매 코드 하나에 한 번만 쓸 수 있어요. 이미 쓰셨어요.');
+          setOpen(false);
+          setCode('');
+          setMsg('');
+          return onPromo?.();
+        }
         setBusy(true);
         if (isCoupon(code)) {
           const c = onCoupon ? await onCoupon(code) : ({ ok: false, reason: 'where' } as const);
@@ -423,7 +444,7 @@ function Redeem({
       }}
     >
       <label className="block">
-        <span className="text-label font-semibold text-ink">구매 코드</span>
+        <span className="text-label font-semibold text-ink">구매 코드 · 할인 코드</span>
         <input className="field mt-2 uppercase tracking-wider" value={code} onChange={(e) => setCode(e.target.value)} placeholder="MG-XXXX-XXXX" autoComplete="off" />
       </label>
       <p className="mt-2 text-cap text-sub">이 휴대폰에서 따로 산 것이 있어도 사라지지 않아요. 넣은 코드 쪽으로 합치고, 겹쳐 낸 돈이 있으면 환불해 드려요.</p>
@@ -482,8 +503,23 @@ function PayNotice({ n }: { n: PayNote }) {
   );
 }
 
+/** 혜택으로 깎인 값이면 — 혜택 이름 · 원래 값 → 낼 값 (첫 결제 혜택 · 할인 코드) */
+function PromoLine({ o }: { o: Offer }) {
+  if (!o.promo) return null;
+  return (
+    <p className="mb-2 flex items-center justify-center gap-2 text-label" data-promo-line>
+      <span className="tag-pos">{o.promo.name}</span>
+      <s className="text-sub tabular-nums">{won(o.promo.was)}</s>
+      <span aria-hidden className="text-sub">
+        →
+      </span>
+      <b className="text-ink tabular-nums">{won(o.cost)}</b>
+    </p>
+  );
+}
+
 /** 측정에 남길 선택지 이름 — 첫 결제 혜택은 따로 */
-const offerName = (o: Offer) => (o.promo ? 'first' : o.kind);
+const offerName = (o: Offer) => (o.promo && !o.promo.code ? 'first' : o.kind);
 
 export function Premium({
   id,
@@ -604,8 +640,13 @@ export function Premium({
     if (r.ok) {
       track('paid', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
       if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
-      showPurchaseCode(r.code, undefined, r.gift, !cards);
-      return setDone({ title: '결제됐어요.', code: r.code, gift: r.gift });
+      showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code);
+      return setDone({
+        title: '결제됐어요.',
+        code: r.code,
+        gift: r.gift,
+        ...(o.promo?.code ? { text: `${PROMO.name}로 ${o.promo.was.toLocaleString('ko-KR')}원짜리를 ${o.cost.toLocaleString('ko-KR')}원에 샀어요.` } : {}),
+      });
     }
     setDone(
       r.reason === 'owned'
@@ -623,6 +664,10 @@ export function Premium({
   const restored = (r: RedeemResult) => {
     close();
     setDone(redeemNote(r));
+  };
+  const promoDone = () => {
+    close();
+    setDone({ title: `${PROMO.name}를 넣었어요.`, text: `아래 값이 반으로 바뀌었어요. 결제 한 건에만 쓸 수 있고, ${PROMO.untilLabel}까지예요.` });
   };
   // 상세(또는 잠금 화면)의 제목이 화면에 들어오면 한 번 센다 — 무료로 열려 있으면 '상세까지 봄', 잠겼으면 '가격 화면 봄'
   const head = useRef<HTMLHeadingElement>(null);
@@ -655,7 +700,7 @@ export function Premium({
             {step === 'history' ? (
               <History onNew={() => setStep('confirm')} onRestore={() => setStep(redeem ? 'redeem' : 'confirm')} onNo={back} />
             ) : step === 'redeem' && redeem ? (
-              <Redeem open onRedeem={redeem} onDone={restored} onBack={() => setStep(fresh ? 'history' : 'confirm')} />
+              <Redeem onPromo={promoDone} open onRedeem={redeem} onDone={restored} onBack={() => setStep(fresh ? 'history' : 'confirm')} />
             ) : (
               <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && redeem ? () => setStep('redeem') : undefined} />
             )}
@@ -667,7 +712,10 @@ export function Premium({
             </h3>
             {pay ? (
               <>
-                <button type="button" className="btn-primary mt-4 w-full" onClick={() => choose(offers![0])} data-cards-buy>
+                <div className="mt-4">
+                  <PromoLine o={offers![0]} />
+                </div>
+                <button type="button" className="btn-primary w-full" onClick={() => choose(offers![0])} data-cards-buy>
                   {offers![0].label}
                 </button>
                 <p className="mt-2.5 text-cap leading-relaxed text-sub" data-pay-facts>
@@ -680,7 +728,7 @@ export function Premium({
             )}
             {pay && redeem && (
               <div className="mt-3 text-left">
-                <Redeem onRedeem={redeem} onDone={restored} />
+                <Redeem onPromo={promoDone} onRedeem={redeem} onDone={restored} />
               </div>
             )}
           </div>
@@ -759,16 +807,7 @@ export function Premium({
                 )}
                 {offers!.map((o, i) => (
                   <div key={o.label}>
-                    {o.promo && (
-                      <p className="mb-2 flex items-center justify-center gap-2 text-label">
-                        <span className="tag-pos">{o.promo.name}</span>
-                        <s className="text-sub tabular-nums">{won(o.promo.was)}</s>
-                        <span aria-hidden className="text-sub">
-                          →
-                        </span>
-                        <b className="text-ink tabular-nums">{won(o.cost)}</b>
-                      </p>
-                    )}
+                    <PromoLine o={o} />
                     <button type="button" className={`${i === 0 ? 'btn-primary' : 'btn-secondary'} w-full`} onClick={() => choose(o)}>
                       {o.label}
                     </button>
@@ -779,7 +818,13 @@ export function Premium({
                   결제하면 이 자리에서 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
                 </p>
                 {redeem && (
-                  <Redeem onRedeem={redeem} onCoupon={onCoupon} onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))} onDone={restored} />
+                  <Redeem
+                    onPromo={promoDone}
+                    onRedeem={redeem}
+                    onCoupon={onCoupon}
+                    onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
+                    onDone={restored}
+                  />
                 )}
               </div>
             )

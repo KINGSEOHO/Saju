@@ -3,7 +3,7 @@
  * 돈이 걸린 곳이라 '화면이 보낸 금액을 믿지 않는다', '겹친 결제는 돌려준다', '같은 결제를 두 번 기록하지 않는다'를 지킨다.
  */
 import { describe, expect, it } from 'vitest';
-import { PRICES } from '../src/config/plans.ts';
+import { PRICES, PROMO, promoPrice } from '../src/config/plans.ts';
 import type { Purchase, SeasonKey } from '../src/lib/entitlements.ts';
 import {
   claimGift,
@@ -390,5 +390,88 @@ describe('결제 이벤트 — 결제하고 후기를 남기면 무료 코드 �
     const code = await newAccount(m.store);
     await buy(m.store, g, code, one('money'));
     expect(await claimGift(m.store, { code })).toEqual({ ok: false, reason: 'soldout' });
+  });
+});
+
+describe('할인 코드(MG50) — 모든 상품 반값, 구매 코드 하나에 결제 한 건, 2027년 1월 31일까지', () => {
+  const half = (p: Purchase): Purchase => ({ ...p, amount: promoPrice(p.amount), promo: 'MG50' });
+  const cards = (): Purchase => ({ kind: 'cards', item: 'cards', target: S, amount: PRICES.cards, at: 0 });
+  const partner = (): Purchase => ({ kind: 'partner', item: 'match', target: `${S}>pk1`, amount: PRICES.partner, at: 0 });
+
+  it('상품마다 정가의 반값으로 주문이 만들어진다', async () => {
+    const want: [Purchase, number][] = [
+      [one('career'), 1950],
+      [one('year', PRICES.year), 3450],
+      [allOf(), 9950],
+      [partner(), 2450],
+      [cards(), 1450],
+    ];
+    for (const [p, amount] of want) {
+      const { store } = memStore();
+      const code = await newAccount(store);
+      expect(await prepare(store, { code, purchase: half(p), season: Y27 }, NOW)).toMatchObject({ ok: true, amount });
+    }
+  });
+
+  it('반값이 아닌 값·모르는 코드는 받지 않는다', async () => {
+    const { store } = memStore();
+    const code = await newAccount(store);
+    // 고민 리포트를 카드 값의 반(1,450원)에 사려는 것
+    expect(await prepare(store, { code, purchase: { ...one('career'), amount: 1450, promo: 'MG50' }, season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'price' });
+    expect(await prepare(store, { code, purchase: { ...one('career'), amount: 1, promo: 'MG50' }, season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'price' });
+    expect(await prepare(store, { code, purchase: { ...one('career'), amount: 1950, promo: 'MG99' }, season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'bad' });
+    // 코드 없이 반값만 보내면 정가와 달라서 안 된다
+    expect(await prepare(store, { code, purchase: { ...one('career'), amount: 1950 }, season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'price' });
+  });
+
+  it('결제되면 낸 돈(반값)과 코드가 기록되고, 같은 구매 코드로는 다시 할인받지 못한다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    expect(await buy(store, g, code, half(one('career')))).toMatchObject({ ok: true });
+    expect((await listPurchases(store, code)).purchases).toMatchObject([{ item: 'career', amount: 1950, promo: 'MG50' }]);
+    expect(await prepare(store, { code, purchase: half(one('love')), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'price' });
+    // 정가로는 계속 살 수 있다
+    expect(await prepare(store, { code, purchase: one('love'), season: Y27 }, NOW)).toMatchObject({ ok: true, amount: 3900 });
+  });
+
+  it('기간이 지나면 주문을 만들지 않는다 (기간 안에 만든 주문은 끝까지 확인한다)', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    expect(await prepare(store, { code, purchase: half(one('career')), season: Y27 }, PROMO.until)).toMatchObject({ ok: false, reason: 'price' });
+    const last = PROMO.until - 1000;
+    const prep = await prepare(store, { code, purchase: half(one('career')), season: Y27 }, last);
+    expect(prep.ok).toBe(true);
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 1950, currency: 'KRW' });
+    expect(await confirm(store, g.gw, prep.paymentId, PROMO.until + 60_000)).toMatchObject({ ok: true });
+  });
+
+  it('이미 열린 것은 할인 코드로도 다시 사지 않고, 포트원에서 정가로 결제됐으면 취소한다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    await buy(store, g, code, one('career'));
+    expect(await prepare(store, { code, purchase: half(one('career')), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    const r = await buy(store, g, code, half(one('love')), 3900);
+    expect(r).toMatchObject({ ok: false, reason: 'mismatch' });
+    expect(g.cancels).toHaveLength(1);
+  });
+
+  it('할인 코드로 산 결제는 결제 이벤트에 들지 않는다 (묶음 선물·후기 선물 모두)', async () => {
+    const m = memStore();
+    m.gifts.push({ code: 'FREE-AAAA-BBBB' });
+    const g = fakeGateway();
+    const code = await newAccount(m.store);
+    expect(await buy(m.store, g, code, half(allOf()))).not.toHaveProperty('gift');
+    expect(await claimGift(m.store, { code })).toEqual({ ok: false, reason: 'nopay' });
+  });
+
+  it('할인 코드로 무엇을 사든 카드는 함께 열린다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    await buy(store, g, code, half(one('career')));
+    expect(await prepare(store, { code, purchase: cards(), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
   });
 });

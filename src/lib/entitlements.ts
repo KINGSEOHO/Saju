@@ -18,7 +18,7 @@
  *    산 것이 있어 값이 바뀌었으면 새 값으로 다시 고르게 한다.
  *  - 두 기기의 기록을 합쳤을 때 겹쳐 낸 돈은 overpaid로 계산해 환불한다 (이미 연 것을 또 샀거나 묶음 가격을 넘겨 낸 만큼).
  */
-import { OFFER_RULES, PRICES, type OfferRules } from '../config/plans.ts';
+import { normalizePromo, OFFER_RULES, PRICES, PROMO, promoLive, promoPrice, type OfferRules } from '../config/plans.ts';
 import { CONCERNS, type ConcernId } from '../report/concernList.ts';
 
 export type PurchaseKind = 'one' | 'all' | 'partner' | 'free' | 'partnerFree' | 'cards';
@@ -39,6 +39,8 @@ export interface Purchase {
   year?: number;
   /** 겹쳐 내서 돌려준 돈 (원) — 이용권 계산에는 낸 돈에서 이만큼 빼고 센다 */
   refunded?: number;
+  /** 할인 코드로 산 결제 (그 코드) — 낸 돈(amount)은 할인된 값이다. 구매 코드 하나에 한 건만 */
+  promo?: string;
 }
 
 /** 이용권을 계산하는 시즌 — 그해와 그 상품의 이름 */
@@ -153,8 +155,8 @@ export interface Offer {
   cost: number;
   label: string;
   note?: string;
-  /** 혜택이면 그 이름과 원래 가격 (첫 결제 혜택) */
-  promo?: { name: string; was: number };
+  /** 혜택이면 그 이름과 원래 가격 (첫 결제 혜택 · 할인 코드). code: 할인 코드로 깎은 값일 때 그 코드 */
+  promo?: { name: string; was: number; code?: string };
 }
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
@@ -230,12 +232,25 @@ export function partnerOffers(e: Ent, pk: string, prices = PRICES): Offer[] {
   return [{ kind: 'partner', cost: prices.partner, label: `${won(prices.partner)}에 이 사람과의 상세 리포트 열기`, note: '이 사람과의 궁합·재회 상세가 함께 열려요.' }];
 }
 
+/** 이 구매 코드로 할인 코드를 이미 썼는지 — 한 번 쓰면 끝 (환불받았어도 다시 쓰지 못한다) */
+export const promoUsed = (list: Purchase[]) => list.some((p) => !!p.promo);
+
+/** 할인 코드를 넣은 사람에게 보여 줄 선택지 — 값이 반이 되고, 원래 값을 함께 보여 준다 (첫 결제 혜택과는 겹치지 않는다) */
+export function withPromo(offers: Offer[]): Offer[] {
+  return offers.map((o) => {
+    if (o.promo || o.cost <= 0) return o;
+    const cost = promoPrice(o.cost);
+    return { ...o, cost, label: o.label.replace(won(o.cost), won(cost)), promo: { name: PROMO.name, was: o.cost, code: PROMO.code } };
+  });
+}
+
 /** 고른 선택지 → 계정에 남길 구매 기록 (year: 산 시즌) */
 export function purchaseOf(o: Offer, saju: string, id: ConcernId | null, pk?: string, year?: number): Purchase {
   const at = Date.now();
-  if (o.kind === 'cards') return { kind: 'cards', item: 'cards', target: saju, amount: o.cost, at };
-  if (o.kind === 'partner' || o.kind === 'partnerFree') return { kind: o.kind, item: 'match', target: pairOf(saju, pk!), amount: o.cost, at };
-  return { kind: o.kind, item: id!, target: saju, amount: o.cost, at, ...(year ? { year } : {}) };
+  const promo = o.promo?.code ? { promo: o.promo.code } : {};
+  if (o.kind === 'cards') return { kind: 'cards', item: 'cards', target: saju, amount: o.cost, at, ...promo };
+  if (o.kind === 'partner' || o.kind === 'partnerFree') return { kind: o.kind, item: 'match', target: pairOf(saju, pk!), amount: o.cost, at, ...promo };
+  return { kind: o.kind, item: id!, target: saju, amount: o.cost, at, ...(year ? { year } : {}), ...promo };
 }
 
 /** 결제 직전 다시 보기 — 'owned': 이미 열려 있다(결제하지 않는다) · 'price': 그사이 산 것이 있어 값이 바뀌었다(다시 고르게) */
@@ -245,7 +260,14 @@ export type PayCheck = 'ok' | 'owned' | 'price';
  * 결제 승인 직전에 서버가 계정의 최신 기록으로 다시 계산한다. 다른 탭·다른 기기에서 먼저 산 것이 있어도
  * 이미 열린 것에는 돈을 받지 않고, 화면에 남아 있던 옛 값으로 결제되지 않게 한다.
  */
-export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, prices = PRICES, rules: OfferRules = OFFER_RULES): PayCheck {
+export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, prices = PRICES, rules: OfferRules = OFFER_RULES, now = Date.now()): PayCheck {
+  // 할인 코드 — 기간 안이고 이 구매 코드로 아직 안 썼을 때만. 값은 '정가로 살 수 있는 것의 반값'이어야 한다
+  if (p.promo) {
+    if (normalizePromo(p.promo) !== p.promo || !promoLive(now) || promoUsed(list)) return 'price';
+    const lists = [...new Set(Object.values(prices))].filter((v) => promoPrice(v) === p.amount);
+    const got = lists.map((amount) => checkPurchase(list, { ...p, amount, promo: undefined }, season, prices, rules, now));
+    return got.includes('ok') ? 'ok' : got.includes('owned') ? 'owned' : 'price';
+  }
   if (p.kind === 'cards' || p.item === 'cards') {
     if (p.kind !== 'cards' || p.item !== 'cards') return 'price';
     if (entOf(list, p.target, season, prices).cards) return 'owned';

@@ -170,7 +170,7 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     if (!prep.ok) return { ok: false, reason: prep.reason === 'owned' ? 'owned' : prep.reason === 'price' ? 'price' : 'fail', detail: tech(`주문 준비: ${String(prep.reason)}`) };
     const paymentId = prep.paymentId as string;
     try {
-      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount }));
+      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount, ...(p.promo ? { promo: 1 } : {}) }));
     } catch {
       /* 돌아온 주소에서 결제 번호로 확인한다 */
     }
@@ -216,7 +216,7 @@ export function resumePayment(): void {
   if (!PAY_LIVE) return;
   const q = new URLSearchParams(location.search);
   if (!q.has('pay_return')) return;
-  let saved: { paymentId?: string; hash?: string; open?: string; kind?: string; amount?: number } = {};
+  let saved: { paymentId?: string; hash?: string; open?: string; kind?: string; amount?: number; promo?: number } = {};
   try {
     saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}');
     sessionStorage.removeItem(STORAGE.payReturn);
@@ -251,7 +251,7 @@ export function resumePayment(): void {
     .then((r) => {
       mark(r.ok ? 'paid' : 'pay_fail');
       if (!r.ok) window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
-      else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift));
+      else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift, saved.kind !== 'cards' && !saved.promo));
     })
     .catch(() => null)
     .then(() => {

@@ -28,7 +28,7 @@ export function CardsGate({ a, card }: { a: SajuAnalysis; card: string }) {
       what="카드 전부 열기 — 세부 풀이 카드 6장의 나머지와 인생 웹툰 2~4화"
       items={[]}
       locked={!u.ent.cards}
-      offers={cardsOffers(u.ent)}
+      offers={u.deal(cardsOffers(u.ent))}
       fresh={u.ent.first}
       onTake={(o, buyer) => u.buy(o, null, undefined, buyer)}
       onRedeem={u.redeem}

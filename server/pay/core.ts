@@ -14,7 +14,7 @@
 import { checkPurchase, overpaid, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
 import { CONCERNS } from '../../src/report/concernList.ts';
 import { newCode, normalizeCode } from '../../src/lib/code.ts';
-import { PRICES } from '../../src/config/plans.ts';
+import { normalizePromo, OFFER_RULES, PRICES } from '../../src/config/plans.ts';
 
 /** 저장한 구매 기록 — 결제 번호가 있어야 나중에 환불(부분 취소)할 수 있다 */
 export interface StoredPurchase extends Purchase {
@@ -105,7 +105,10 @@ export function cleanPurchase(raw: unknown): Purchase | null {
   const year = typeof p.year === 'number' && Number.isInteger(p.year) ? p.year : undefined;
   if ((p.kind === 'partner') !== (p.item === 'match')) return null;
   if ((p.kind === 'cards') !== (p.item === 'cards')) return null;
-  return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: p.target, amount: p.amount, at: 0, ...(year ? { year } : {}) };
+  // 할인 코드는 아는 코드일 때만 받는다 (모르는 글자가 오면 주문을 만들지 않는다)
+  const promo = p.promo === undefined ? undefined : typeof p.promo === 'string' ? normalizePromo(p.promo) : null;
+  if (promo === null) return null;
+  return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: p.target, amount: p.amount, at: 0, ...(year ? { year } : {}), ...(promo ? { promo } : {}) };
 }
 
 async function resolve(store: Store, code: string): Promise<string> {
@@ -157,7 +160,7 @@ export async function prepare(store: Store, body: { code?: unknown; purchase?: u
   const season: SeasonKey = { year, title: typeof s?.title === 'string' ? s.title.slice(0, 20) : '' };
   if ((p.item === 'year' || p.kind === 'all') && p.year !== year) return { ok: false, reason: 'bad' };
   const cur = await resolve(store, code);
-  const check = checkPurchase(await store.purchases(cur), p, season);
+  const check = checkPurchase(await store.purchases(cur), p, season, PRICES, OFFER_RULES, now);
   if (check !== 'ok') return { ok: false, reason: check };
   const paymentId = `mg-${now.toString(36)}-${Math.floor(rand() * 36 ** 6)
     .toString(36)
@@ -187,7 +190,7 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
   // 이미 열린 것이면 승인하지 않는다(돈을 뺐다가 돌려주지 않게).
   const token = typeof rawToken === 'string' && rawToken.length < 2000 ? rawToken : '';
   if (pay?.status === 'READY' && token && gw.approve) {
-    const pre = checkPurchase(await store.purchases(order.code), order.purchase, order.season);
+    const pre = checkPurchase(await store.purchases(order.code), order.purchase, order.season, PRICES, OFFER_RULES, order.at);
     if (pre !== 'ok') return { ok: false, reason: pre };
     try {
       await gw.approve(paymentId, token, order.purchase.amount);
@@ -218,7 +221,7 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
   if (pay.test && !gw.allowTest) return refundAll('테스트 결제는 받지 않아 자동 취소', 'test');
   if (pay.total !== order.purchase.amount || pay.currency !== 'KRW') return refundAll('결제 금액이 주문과 달라 자동 취소', 'mismatch');
   // 결제창을 연 사이 다른 기기에서 먼저 산 것이 있으면 겹친 결제다 — 기록하지 않고 돌려준다
-  const check = checkPurchase(await store.purchases(order.code), order.purchase, order.season);
+  const check = checkPurchase(await store.purchases(order.code), order.purchase, order.season, PRICES, OFFER_RULES, order.at);
   if (check !== 'ok') return refundAll('이미 열린 리포트라 자동 취소', check);
   await store.addPurchase(order.code, { ...order.purchase, at: now, paymentId });
   await store.setOrderStatus(paymentId, 'paid');
@@ -227,7 +230,8 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
 
 /** 전체 묶음(19,900원)을 사면 결제하자마자 친구에게 줄 선물 코드(고민 리포트 3,900원 하나)를 준다. 실패해도 결제는 성공으로 둔다 */
 async function bundleGift(store: Store, order: Order): Promise<{ gift?: string }> {
-  if (order.purchase.kind !== 'all') return {};
+  // 할인 코드로 산 결제는 이벤트에 들지 않는다
+  if (order.purchase.kind !== 'all' || order.purchase.promo) return {};
   try {
     const g = await store.takeGift(order.paymentId, order.code);
     return g ? { gift: g } : {};
@@ -238,14 +242,16 @@ async function bundleGift(store: Store, order: Order): Promise<{ gift?: string }
 
 /**
  * 결제 이벤트 — 돈을 내고 결제한 뒤 후기를 남기면 무료 코드 하나. 결제 한 건에 하나 (후기 내용·점수와 상관없이).
- * '카드 전부 열기'(2,900원)는 이벤트에 들지 않는다 — 무료 코드(3,900원짜리)가 낸 돈보다 커서.
+ * '카드 전부 열기'(2,900원)는 이벤트에 들지 않는다 — 무료 코드(3,900원짜리)가 낸 돈보다 커서. 할인 코드로 산 결제도 같다.
  * reason: nopay(유료 결제가 없음) · done(결제마다 이미 받음) · soldout(준비한 코드가 다 나감)
  */
 export async function claimGift(store: Store, body: { code?: unknown }): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   if (!own || !(await store.hasAccount(own))) return { ok: false, reason: 'unknown' };
   const code = await resolve(store, own);
-  const paid = (await store.purchases(code)).filter((p) => p.kind !== 'free' && p.kind !== 'cards' && p.amount > 0 && p.paymentId && (p.refunded ?? 0) < p.amount).sort((a, b) => b.at - a.at);
+  const paid = (await store.purchases(code))
+    .filter((p) => p.kind !== 'free' && p.kind !== 'cards' && !p.promo && p.amount > 0 && p.paymentId && (p.refunded ?? 0) < p.amount)
+    .sort((a, b) => b.at - a.at);
   if (!paid.length) return { ok: false, reason: 'nopay' };
   const gifted = new Set((await store.giftsOf(code)).map((g) => g.paymentId));
   const next = paid.find((p) => !gifted.has(p.paymentId as string));
