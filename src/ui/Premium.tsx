@@ -20,7 +20,7 @@ import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult,
 import { loadBuyer, rememberBuyer } from '../lib/buyerMemo.ts';
 import { entOf, promoUsed, purchaseOf, withPromo, type Offer, type SeasonKey } from '../lib/entitlements.ts';
 import { applyPromo, notePromoUsed, promoOn } from '../lib/promo.ts';
-import { PROMO } from '../config/plans.ts';
+import { PROMO, promoLive } from '../config/plans.ts';
 import { track, type FunnelMeta } from '../lib/funnel.ts';
 import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
@@ -447,7 +447,10 @@ function Redeem({
         <span className="text-label font-semibold text-ink">구매 코드 · 할인 코드</span>
         <input className="field mt-2 uppercase tracking-wider" value={code} onChange={(e) => setCode(e.target.value)} placeholder="MG-XXXX-XXXX" autoComplete="off" />
       </label>
-      <p className="mt-2 text-cap text-sub">이 휴대폰에서 따로 산 것이 있어도 사라지지 않아요. 넣은 코드 쪽으로 합치고, 겹쳐 낸 돈이 있으면 환불해 드려요.</p>
+      <p className="mt-2 text-cap text-sub" hidden={!promoLive()}>
+        할인 코드는 넣고 ‘불러오기’를 누르면 아래 구매 버튼의 값이 바로 반으로 바뀌어요.
+      </p>
+      <p className="mt-1 text-cap text-sub">이 휴대폰에서 따로 산 것이 있어도 사라지지 않아요. 넣은 코드 쪽으로 합치고, 겹쳐 낸 돈이 있으면 환불해 드려요.</p>
       <p className="mt-1 text-cap text-sub">코드를 잃어버렸다면 결제한 날짜와 금액을 고객센터로 알려 주세요. 찾아 드려요.</p>
       {msg && <p className="mt-2 text-label font-semibold text-ink">{msg}</p>}
       <button type="submit" className="btn-primary mt-3 w-full" disabled={busy}>
