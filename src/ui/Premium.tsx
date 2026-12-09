@@ -506,7 +506,7 @@ export function Premium({
 }: {
   /** '카드 전부 열기' 상자로 그린다 — card: 어느 카드에서 봤는지(측정용), lead: 상자 제목 */
   cards?: { card: string; lead: string };
-  /** 지어낸 인물의 견본 리포트 열기 — 있으면 결제 버튼 아래에 '견본 보기'를 둔다 */
+  /** 지어낸 인물의 견본 리포트 열기 — 있으면 결제 버튼 위에 '견본 리포트 먼저 보기'를 둔다 */
   onSample?: () => void;
   /** 그 칸의 맨 위에 올 때 — 위쪽 굵은 선과 여백을 뺀다 (잠긴 고민은 이 칸이 맨 위로 온다) */
   lead?: boolean;
@@ -740,6 +740,23 @@ export function Premium({
               </div>
             ) : (
               <div className="mt-4 space-y-3">
+                {/* 견본은 결제 버튼 위에 — 값을 보기 전에 어떤 리포트인지 먼저 확인할 수 있게. 결제 버튼보다 조용한 테두리 줄로 둔다 */}
+                {onSample && (
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-3 rounded-[14px] border border-field-edge px-4 py-3 text-left active:bg-fill"
+                    onClick={onSample}
+                    data-sample-open
+                  >
+                    <span>
+                      <span className="block text-ui font-semibold text-ink">견본 리포트 먼저 보기</span>
+                      <span className="mt-0.5 block text-cap text-sub">지어낸 인물 ‘김명경’의 같은 리포트를 끝까지 볼 수 있어요</span>
+                    </span>
+                    <span aria-hidden className="text-title3 text-sub">
+                      ›
+                    </span>
+                  </button>
+                )}
                 {offers!.map((o, i) => (
                   <div key={o.label}>
                     {o.promo && (
@@ -761,11 +778,6 @@ export function Premium({
                 <p className="text-center text-cap leading-relaxed text-sub" data-pay-facts>
                   결제하면 이 자리에서 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
                 </p>
-                {onSample && (
-                  <button type="button" className="btn-secondary w-full" onClick={onSample} data-sample-open>
-                    어떤 리포트인지 견본 먼저 보기
-                  </button>
-                )}
                 {redeem && (
                   <Redeem onRedeem={redeem} onCoupon={onCoupon} onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))} onDone={restored} />
                 )}

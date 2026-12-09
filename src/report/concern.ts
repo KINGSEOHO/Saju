@@ -29,6 +29,8 @@ export interface MonthSign {
   w: Wolun;
   kind: 'go' | 'avoid';
   why: string;
+  /** 한 줄 제목(why)이 다른 달과 같을 때 그 달만의 다른 점 — 제목 아래에 따로 보여 준다 (신년운세) */
+  more?: string;
 }
 
 export interface MonthRow {
@@ -182,7 +184,82 @@ function monthSigns(a: SajuAnalysis, months: Wolun[], rule: (c: MonthCtx) => Omi
       .sort((x, y) => (k === 'go' ? y.w.score - x.w.score : x.w.score - y.w.score))
       .slice(0, 3)
       .sort((x, y) => x.w.startMs - y.w.startMs);
-  return [...pick('go'), ...pick('avoid')];
+  return distinct([...pick('go'), ...pick('avoid')].map((m) => ({ m, c: monthCtx(a, m.w) })));
+}
+
+/** 그 달에 함께 드는 기운 — 같은 설명이 붙은 달끼리 구분할 때 쓴다 */
+const MONTH_EXTRA: [has: (c: MonthCtx) => boolean, go: string, avoid: string][] = [
+  [
+    (c) => c.noble,
+    '도와주는 사람(귀인)의 기운이 함께 들어요. 혼자 하기보다 소개와 추천을 부탁하면 더 잘 풀려요.',
+    '그래도 도와주는 사람(귀인)의 기운이 있어요. 혼자 끙끙대지 말고 믿는 사람에게 먼저 물어보세요.',
+  ],
+  [(c) => c.monthChung, '사회 자리(월지)가 함께 흔들려 환경이 바뀌는 일이 따라와요. 바뀌는 쪽을 기회로 쓰세요.', '사회 자리(월지)까지 흔들려 일터의 변화가 겹쳐요. 내 쪽에서 판을 더 키우지 마세요.'],
+  [
+    (c) => c.dayHap,
+    '내 자리(일지)와 손잡는 기운이 겹쳐 사람과 마음이 맞기 쉬워요. 함께 하자는 이야기를 먼저 꺼내 보세요.',
+    '그래도 내 자리(일지)와 손잡는 기운이 있어 곁에 있는 사람이 힘이 돼요. 결정하기 전에 가까운 사람과 상의하세요.',
+  ],
+  [
+    (c) => c.yeokma,
+    '이동의 기운(역마)이 겹쳐요. 먼 곳이나 새로운 곳에서 오는 기회까지 넓혀서 보세요.',
+    '이동의 기운(역마)이 겹쳐 자리를 자주 비우게 돼요. 이동하면서 내린 결정은 돌아와서 다시 보세요.',
+  ],
+  [(c) => c.munchang, '글과 시험의 기운(문창)이 겹쳐요. 말보다 글과 서류로 보여 줄 때 힘이 실려요.', '글과 시험의 기운(문창)은 살아 있어요. 큰일을 벌이기보다 정리하고 기록하는 데 쓰세요.'],
+  [(c) => c.dohwa, '사람 눈에 띄는 기운(도화)이 겹쳐요. 얼굴을 보이는 자리에 나갈수록 좋아요.', '사람 눈에 띄는 기운(도화)이 겹쳐 구설이 붙기 쉬워요. 술자리와 SNS 글을 줄이세요.'],
+  [
+    (c) => c.w.flags.some((f) => f.includes(' 형')),
+    '다만 말과 서류에서 마찰(형)이 끼는 달이라, 약속과 조건은 꼭 글로 남기세요.',
+    '말과 서류에서 마찰(형)까지 끼는 달이에요. 서명이나 송금은 하루 묵힌 뒤에 하고, 오간 말은 기록으로 남기세요.',
+  ],
+  [(c) => c.dayChung, '다만 내 자리(일지)가 흔들려 몸과 집안일이 바빠요. 일정은 평소의 반만 잡으세요.', '내 자리(일지)까지 흔들려 몸이나 집 문제가 겹치기 쉬워요. 잠과 식사부터 챙기세요.'],
+];
+
+/**
+ * 같은 설명이 붙은 달이 둘 이상이면 달마다 다른 점을 한 문장 덧붙인다 — 글자까지 같은 문장이 나란히 나오지 않게.
+ * 덧붙이는 말은 그 달의 실제 값에서만 고른다: 운의 힘이 가장 센(약한) 달 → 그 달에만 드는 기운 → 순서.
+ */
+function distinct(list: { m: MonthSign; c: MonthCtx }[], apart = false): MonthSign[] {
+  const groups = new Map<string, { m: MonthSign; c: MonthCtx }[]>();
+  for (const x of list) groups.set(`${x.m.kind}|${x.m.why}`, [...(groups.get(`${x.m.kind}|${x.m.why}`) ?? []), x]);
+  const tail = new Map<MonthSign, string>();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const go = g[0].m.kind === 'go';
+    const scores = g.map((x) => x.c.w.score);
+    const only = (v: number) => scores.filter((s) => s === v).length === 1;
+    const [hi, lo] = [Math.max(...scores), Math.min(...scores)];
+    const used = new Set<number>();
+    g.forEach((x, i) => {
+      const s = x.c.w.score;
+      // 1) 좋은 달은 힘이 가장 센 달, 피할 달은 가장 약한 달을 먼저 짚는다
+      if (go && s === hi && only(hi)) return tail.set(x.m, '같은 기운이 드는 달 가운데 운의 힘이 가장 좋아요. 가장 중요한 일정은 이 달에 두세요.');
+      if (!go && s === lo && only(lo)) return tail.set(x.m, '같은 이유로 조심할 달 가운데 운의 힘이 가장 약해요. 이 달만큼은 새 일을 벌이지 말고 일정을 비워 두세요.');
+      // 2) 이 묶음에서 그 달에만(또는 일부 달에만) 드는 기운
+      const k = MONTH_EXTRA.findIndex(([has], j) => !used.has(j) && has(x.c) && !g.every((y) => has(y.c)));
+      if (k >= 0) return (used.add(k), tail.set(x.m, MONTH_EXTRA[k][go ? 1 : 2]));
+      // 3) 반대쪽 끝
+      if (go && s === lo && only(lo)) return tail.set(x.m, '같은 기운이 드는 달 가운데 운의 힘은 덜해요. 새로 벌이기보다 앞서 시작한 일을 마무리하는 데 쓰세요.');
+      if (!go && s === hi && only(hi)) return tail.set(x.m, '같은 이유로 조심할 달 가운데서는 운의 힘이 나은 편이에요. 큰 결정만 미루면 평소 하던 일은 그대로 해도 돼요.');
+      // 4) 순서
+      const at = i === 0 ? 0 : i === g.length - 1 ? 2 : 1;
+      return tail.set(
+        x.m,
+        go
+          ? [
+              '같은 기운이 드는 달 가운데 가장 먼저 와요. 이 달에 시작해 두면 뒤의 달에 이어 가기 쉬워요.',
+              '같은 기운이 이어지는 가운데 달이에요. 앞 달에 시작한 일의 속도를 그대로 지키세요.',
+              '같은 기운이 드는 마지막 달이에요. 앞서 벌인 일은 이 달 안에 매듭지으세요.',
+            ][at]
+          : [
+              '같은 이유로 조심할 달 가운데 가장 먼저 와요. 이때 세운 원칙을 뒤의 달에도 그대로 쓰세요.',
+              '같은 이유로 조심할 달이 앞뒤로 이어져요. 앞 달에 세운 원칙을 그대로 지키세요.',
+              '같은 이유로 조심할 마지막 달이에요. 미뤄 둔 결정은 이 달이 지난 뒤에 꺼내세요.',
+            ][at],
+      );
+    });
+  }
+  return list.map(({ m }) => (!tail.has(m) ? m : apart ? { ...m, more: tail.get(m) } : { ...m, why: `${m.why} ${tail.get(m)}` }));
 }
 
 const lowMonth = (c: MonthCtx) => (c.w.score < 38 ? { kind: 'avoid' as const, why: '운의 힘이 가장 약한 달이에요. 큰 결정은 미루고 쉬면서 준비하는 데 쓰세요.' } : null);
@@ -880,7 +957,10 @@ function yearReport(a: SajuAnalysis, report: Report): ConcernReport | null {
         desc: `${newYear ? '열두 달' : '남은 달'} 가운데 힘이 실리는 달과 몸을 사릴 달을 셋씩 골랐어요.`,
         goLabel: '기회의 달',
         avoidLabel: '조심할 달',
-        list: [...go.map((x): MonthSign => ({ w: x.w, kind: 'go', why: x.text })), ...avoid.map((x): MonthSign => ({ w: x.w, kind: 'avoid', why: x.text }))],
+        list: distinct(
+          [...go.map((x): MonthSign => ({ w: x.w, kind: 'go', why: x.text })), ...avoid.map((x): MonthSign => ({ w: x.w, kind: 'avoid', why: x.text }))].map((m) => ({ m, c: monthCtx(a, m.w) })),
+          true,
+        ),
         noGo: '두드러지게 힘이 실리는 달은 없어요. 고른 흐름이라 꾸준함이 이기는 해예요.',
         noAvoid: '크게 몸을 사릴 달은 없어요.',
       },

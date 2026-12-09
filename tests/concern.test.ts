@@ -195,4 +195,13 @@ describe('시험·합격', () => {
     expect(out.ok).toBe(false);
     expect(out.text).toContain('까지의 달만');
   });
+
+  it('좋은 달·피할 달의 설명은 달마다 다르다 — 글자까지 같은 문장이 나란히 나오지 않는다', () => {
+    for (const { by } of all) {
+      for (const id of IDS) {
+        const whys = by[id].detail.months?.list.map((m) => `${m.why} ${m.more ?? ''}`) ?? [];
+        expect(new Set(whys).size, `${id}: ${whys.join(' / ')}`).toBe(whys.length);
+      }
+    }
+  });
 });

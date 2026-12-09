@@ -101,6 +101,7 @@ function MonthList({ a, list, empty }: { a: SajuAnalysis; list: MonthSign[]; emp
         <li key={m.w.startMs} className="border-b border-line py-4">
           <p className="font-serif text-[1.0625rem] font-bold text-ink">{monthTitle(a, m.w)}</p>
           <p className="mt-1 text-ui text-ink-2">{m.why}</p>
+          {m.more && <p className="mt-1 text-label text-sub">{m.more}</p>}
         </li>
       ))}
     </ul>
