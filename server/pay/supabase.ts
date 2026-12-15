@@ -67,8 +67,16 @@ const store: Store = {
   },
   hasAccount: async (code) => (await rows<{ code: string }>(`pay_accounts?code=eq.${q(code)}&select=code`)).length > 0,
   aliasOf: async (code) => (await rows<{ new_code: string }>(`pay_aliases?old_code=eq.${q(code)}&select=new_code`))[0]?.new_code ?? null,
-  async setAlias(from, to) {
-    await db('pay_aliases', { method: 'POST', body: JSON.stringify({ old_code: from, new_code: to }) }, 'resolution=merge-duplicates,return=minimal');
+  async claimAlias(from, to) {
+    // old_code가 기본 키라 이미 있으면 409 — 먼저 맡은 쪽만 합친다
+    const r = await db('pay_aliases', { method: 'POST', body: JSON.stringify({ old_code: from, new_code: to }) });
+    if (r.status === 409) return false;
+    if (!r.ok) throw new Error(`db ${r.status}`);
+    return true;
+  },
+  async dropAlias(from) {
+    const r = await db(`pay_aliases?old_code=eq.${q(from)}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error(`db ${r.status}`);
   },
   purchases: async (code) => (await rows<PurchaseRow>(`pay_purchases?code=eq.${q(code)}&select=kind,item,target,amount,refunded,year,payment_id,promo,at&order=id`)).map(fromRow),
   async addPurchase(code, p) {
@@ -88,11 +96,34 @@ const store: Store = {
     if (!r.ok) throw new Error(`db ${r.status}`);
   },
   async movePurchases(from, to) {
-    await db(`pay_purchases?code=eq.${q(from)}`, { method: 'PATCH', body: JSON.stringify({ code: to }) });
+    // 옮긴 줄만 돌려받는다 — 동시에 두 번 옮겨도 두 번째는 빈 목록
+    const r = await db(
+      `pay_purchases?code=eq.${q(from)}&select=kind,item,target,amount,refunded,year,payment_id,promo,at,id`,
+      { method: 'PATCH', body: JSON.stringify({ code: to }) },
+      'return=representation',
+    );
+    if (!r.ok) throw new Error(`db ${r.status}`);
+    return ((await r.json()) as (PurchaseRow & { id: number })[]).sort((a, b) => a.id - b.id).map(fromRow);
   },
   async addRefund(code, paymentId, amount) {
-    const cur = await rows<{ id: number; refunded: number }>(`pay_purchases?code=eq.${q(code)}&payment_id=eq.${q(paymentId)}&select=id,refunded`);
-    for (const r of cur) await db(`pay_purchases?id=eq.${r.id}`, { method: 'PATCH', body: JSON.stringify({ refunded: r.refunded + amount }) });
+    // 읽은 값이 그대로일 때만 고친다 (그사이 다른 환불이 더해졌으면 다시 읽어 더한다)
+    for (let tries = 0; tries < 5; tries++) {
+      const cur = await rows<{ id: number; refunded: number }>(`pay_purchases?code=eq.${q(code)}&payment_id=eq.${q(paymentId)}&select=id,refunded`);
+      if (!cur.length) throw new Error('refund row missing');
+      const { id, refunded } = cur[0];
+      const r = await db(`pay_purchases?id=eq.${id}&refunded=eq.${refunded}`, { method: 'PATCH', body: JSON.stringify({ refunded: refunded + amount }) }, 'return=representation');
+      if (!r.ok) throw new Error(`db ${r.status}`);
+      if (((await r.json()) as unknown[]).length === 1) return;
+    }
+    throw new Error('refund busy');
+  },
+  async moveGifts(from, to) {
+    const r = await db(`pay_coupons?gift_to=eq.${q(from)}`, { method: 'PATCH', body: JSON.stringify({ gift_to: to }) });
+    if (!r.ok) throw new Error(`db ${r.status}`);
+  },
+  async voidGift(paymentId, now) {
+    const r = await db(`pay_coupons?gift_payment_id=eq.${q(paymentId)}&used_at=is.null`, { method: 'PATCH', body: JSON.stringify({ expires_at: new Date(now).toISOString() }) });
+    if (!r.ok) throw new Error(`db ${r.status}`);
   },
   async saveOrder(o) {
     const r = await db('pay_orders', { method: 'POST', body: JSON.stringify({ payment_id: o.paymentId, code: o.code, purchase: o.purchase, season: o.season, status: o.status }) });
@@ -109,7 +140,8 @@ const store: Store = {
     return r.ok && ((await r.json()) as unknown[]).length === 1;
   },
   async setOrderStatus(paymentId, status) {
-    await db(`pay_orders?payment_id=eq.${q(paymentId)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    const r = await db(`pay_orders?payment_id=eq.${q(paymentId)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    if (!r.ok) throw new Error(`db ${r.status}`);
   },
   async takeCoupon(hash, now, use) {
     const at = new Date(now).toISOString();
@@ -127,10 +159,11 @@ const store: Store = {
     return typeof v === 'string' && v ? v : null;
   },
   async giftsOf(code) {
-    const list = await rows<{ code_plain: string; used_at: string | null; gift_payment_id: string }>(
-      `pay_coupons?gift_to=eq.${q(code)}&select=code_plain,used_at,gift_payment_id&order=gift_issued_at`,
+    const list = await rows<{ code_plain: string; used_at: string | null; expires_at: string; gift_payment_id: string }>(
+      `pay_coupons?gift_to=eq.${q(code)}&select=code_plain,used_at,expires_at,gift_payment_id&order=gift_issued_at`,
     );
-    return list.map((r) => ({ code: r.code_plain, used: !!r.used_at, paymentId: r.gift_payment_id }));
+    // 기간이 지났거나 결제를 돌려받아 끝난 코드는 더 쓸 수 없으니 쓴 것으로 보인다
+    return list.map((r) => ({ code: r.code_plain, used: !!r.used_at || Date.parse(r.expires_at) <= Date.now(), paymentId: r.gift_payment_id }));
   },
   async giftsLeft() {
     const r = await db('rpc/pay_gifts_left', { method: 'POST', body: '{}' }, '');
@@ -164,11 +197,20 @@ const gateway: Gateway = {
       amount?: { total?: number };
       currency?: string;
       channel?: { type?: string };
+      paidAt?: string;
       failure?: { reason?: string; pgCode?: string; pgMessage?: string };
     };
     const f = p.failure;
     const why = f ? [f.pgCode, f.pgMessage, f.reason].filter(Boolean).join(' ').slice(0, 200) : '';
-    return { status: p.status ?? '', total: p.amount?.total ?? -1, currency: p.currency ?? '', ...(p.channel?.type === 'TEST' ? { test: true } : {}), ...(why ? { why } : {}) };
+    const paidAt = p.paidAt ? Date.parse(p.paidAt) : NaN;
+    return {
+      status: p.status ?? '',
+      total: p.amount?.total ?? -1,
+      currency: p.currency ?? '',
+      ...(p.channel?.type === 'TEST' ? { test: true } : {}),
+      ...(why ? { why } : {}),
+      ...(Number.isFinite(paidAt) ? { paidAt } : {}),
+    };
   },
   async cancel(paymentId, amount, reason) {
     const r = await portone(`/payments/${q(paymentId)}/cancel`, { method: 'POST', body: JSON.stringify({ reason, ...(amount ? { amount } : {}) }) });
@@ -206,7 +248,8 @@ Deno.serve(async (req) => {
     else if (route === 'gift') out = await claimGift(store, body);
     else if (route === 'webhook') {
       const data = body.data as { paymentId?: unknown } | undefined;
-      out = data?.paymentId ? await confirm(store, gateway, data.paymentId, now) : { ok: true };
+      // 웹훅에는 성공 여부만 답한다 (구매 코드·선물 코드는 손님 화면에만)
+      out = data?.paymentId ? { ok: (await confirm(store, gateway, data.paymentId, now)).ok } : { ok: true };
     } else return new Response('', { status: 404, headers: head });
     return new Response(JSON.stringify(out), { headers: { ...head, 'Content-Type': 'application/json' } });
   } catch (e) {

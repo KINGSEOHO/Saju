@@ -13,7 +13,7 @@
  */
 import { checkPurchase, overpaid, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
 import { CONCERNS } from '../../src/report/concernList.ts';
-import { newCode, normalizeCode } from '../../src/lib/code.ts';
+import { newCode, normalizeCode, secureRandom } from '../../src/lib/code.ts';
 import { normalizePromo, OFFER_RULES, PRICES } from '../../src/config/plans.ts';
 
 /** 저장한 구매 기록 — 결제 번호가 있어야 나중에 환불(부분 취소)할 수 있다 */
@@ -35,13 +35,20 @@ export interface Store {
   hasAccount(code: string): Promise<boolean>;
   /** 합쳐진 예전 코드 → 지금 코드 (없으면 그대로) */
   aliasOf(code: string): Promise<string | null>;
-  setAlias(from: string, to: string): Promise<void>;
+  /** from → to 합치기를 맡는다 — from에 이미 합친 곳이 있으면 false (같은 코드를 동시에 두 번 합쳐도 한 번만) */
+  claimAlias(from: string, to: string): Promise<boolean>;
+  /** 맡았던 합치기를 물린다 (서로를 가리키게 될 때) */
+  dropAlias(from: string): Promise<void>;
   purchases(code: string): Promise<StoredPurchase[]>;
   addPurchase(code: string, p: StoredPurchase): Promise<void>;
-  /** from 계정의 기록을 to 계정으로 옮긴다 */
-  movePurchases(from: string, to: string): Promise<void>;
-  /** 그 결제의 돌려준 돈을 더한다 */
+  /** from 계정의 기록을 to 계정으로 옮기고, 이번에 실제로 옮긴 기록을 돌려준다 */
+  movePurchases(from: string, to: string): Promise<StoredPurchase[]>;
+  /** 그 결제의 돌려준 돈을 더한다 — 동시에 더해도 하나가 사라지지 않게 */
   addRefund(code: string, paymentId: string, amount: number): Promise<void>;
+  /** 합친 계정이 이벤트로 받은 코드도 함께 옮긴다 */
+  moveGifts(from: string, to: string): Promise<void>;
+  /** 전액 돌려준 결제로 받은 이벤트 코드는 (아직 안 썼으면) 끝낸다 */
+  voidGift(paymentId: string, now: number): Promise<void>;
   saveOrder(o: Order): Promise<void>;
   getOrder(paymentId: string): Promise<Order | null>;
   /** ready → confirming 을 한 번만 허락한다 (동시에 두 번 확인해도 기록이 한 번만 남게) */
@@ -69,6 +76,8 @@ export interface PaymentInfo {
   why?: string;
   /** 포트원 테스트 채널로 한 결제 (실제 돈이 오가지 않거나 자동 취소된다) */
   test?: boolean;
+  /** 결제된 시각 (ms) */
+  paidAt?: number;
 }
 
 export interface Gateway {
@@ -111,18 +120,22 @@ export function cleanPurchase(raw: unknown): Purchase | null {
   return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: p.target, amount: p.amount, at: 0, ...(year ? { year } : {}), ...(promo ? { promo } : {}) };
 }
 
+/** 합친 코드를 따라가는 최대 단계 — 일부러 길게 이어 붙여 조회를 늘리지 못하게 */
+const MAX_HOPS = 10;
+
 async function resolve(store: Store, code: string): Promise<string> {
   const seen = new Set<string>();
   let cur = code;
-  for (;;) {
+  for (let i = 0; i < MAX_HOPS; i++) {
     const next = await store.aliasOf(cur);
     if (!next || seen.has(next)) return cur;
     seen.add(cur);
     cur = next;
   }
+  return cur;
 }
 
-export async function createAccount(store: Store, rand: () => number = Math.random): Promise<ApiResult> {
+export async function createAccount(store: Store, rand: () => number = secureRandom): Promise<ApiResult> {
   for (let i = 0; i < 5; i++) {
     const code = newCode(rand);
     if (await store.createAccount(code)) return { ok: true, code };
@@ -149,7 +162,7 @@ export async function listPurchases(store: Store, rawCode: unknown): Promise<Api
   };
 }
 
-export async function prepare(store: Store, body: { code?: unknown; purchase?: unknown; season?: unknown }, now: number, rand: () => number = Math.random): Promise<ApiResult> {
+export async function prepare(store: Store, body: { code?: unknown; purchase?: unknown; season?: unknown }, now: number, rand: () => number = secureRandom): Promise<ApiResult> {
   const code = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   if (!code || !(await store.hasAccount(code))) return { ok: false, reason: 'unknown' };
   const p = cleanPurchase(body.purchase);
@@ -178,19 +191,25 @@ export function orderName(p: Purchase, season: SeasonKey): string {
   return `명경사주 ${CONCERNS.find((c) => c.id === p.item)?.title ?? ''} 리포트`;
 }
 
+/** 주문을 만든 뒤 이만큼 지나 결제된 것은 받지 않는다 — 결제창은 몇 분이면 끝난다. 묵혀 둔 주문으로 지난 값(할인 기간 등)에 사지 못하게 */
+export const ORDER_TTL = 3 * 3600_000;
+
 export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: number, rawToken?: unknown): Promise<ApiResult> {
   const paymentId = typeof rawId === 'string' && /^mg-[0-9a-z-]{4,40}$/.test(rawId) ? rawId : null;
   if (!paymentId) return { ok: false, reason: 'bad' };
   const order = await store.getOrder(paymentId);
   if (!order) return { ok: false, reason: 'unknown' };
-  if (order.status === 'paid') return { ok: true, code: order.code, ...(await bundleGift(store, order)) };
+  // 결제창을 연 사이 구매 코드를 합쳤으면 지금 코드에 남긴다
+  const code = await resolve(store, order.code);
+  if (order.status === 'paid') return { ok: true, code, ...(await bundleGift(store, order, code)) };
   if (order.status === 'cancelled') return { ok: false, reason: 'cancelled' };
   let pay = await gw.getPayment(paymentId);
   // 인증만 끝난 결제(READY) + 승인표가 왔으면 승인을 요청한다. 금액은 화면 말고 주문에 적힌 값으로,
   // 이미 열린 것이면 승인하지 않는다(돈을 뺐다가 돌려주지 않게).
   const token = typeof rawToken === 'string' && rawToken.length < 2000 ? rawToken : '';
   if (pay?.status === 'READY' && token && gw.approve) {
-    const pre = checkPurchase(await store.purchases(order.code), order.purchase, order.season, PRICES, OFFER_RULES, order.at);
+    if (now - order.at > ORDER_TTL) return { ok: false, reason: 'expired' };
+    const pre = checkPurchase(await store.purchases(code), order.purchase, order.season, PRICES, OFFER_RULES, order.at);
     if (pre !== 'ok') return { ok: false, reason: pre };
     try {
       await gw.approve(paymentId, token, order.purchase.amount);
@@ -206,12 +225,24 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
     // 화면과 웹훅이 동시에 확인하는 중 — 먼저 잡은 쪽이 기록을 마칠 때까지 잠깐(최대 3초쯤) 기다린다
     for (let i = 0; i < 6; i++) {
       const again = await store.getOrder(paymentId);
-      if (again?.status === 'paid') return { ok: true, code: order.code, ...(await bundleGift(store, order)) };
+      if (again?.status === 'paid') return { ok: true, code, ...(await bundleGift(store, order, code)) };
       if (again?.status === 'cancelled') return { ok: false, reason: 'cancelled' };
       await new Promise((r) => setTimeout(r, 500));
     }
     return { ok: false, reason: 'busy' };
   }
+  try {
+    return await settle(store, gw, order, code, pay, now);
+  } catch (e) {
+    // 중간에 실패하면(포트원 취소·저장 실패) 주문을 '확인 전'으로 되돌린다 — 그대로 두면 화면도 웹훅도 다시 확인하지 못한다
+    await store.setOrderStatus(paymentId, 'ready').catch(() => undefined);
+    throw e;
+  }
+}
+
+/** 결제됨을 확인하고 주문을 맡은 뒤 — 기록하거나, 받을 수 없는 결제면 전액 취소한다 */
+async function settle(store: Store, gw: Gateway, order: Order, code: string, pay: PaymentInfo, now: number): Promise<ApiResult> {
+  const { paymentId } = order;
   const refundAll = async (reason: string, why: string) => {
     await gw.cancel(paymentId, null, reason);
     await store.setOrderStatus(paymentId, 'cancelled');
@@ -220,20 +251,27 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
   // 테스트 채널 결제(채널 키는 화면에 공개돼 있다)로 리포트가 열리지 않게 — 기록하지 않고 취소한다
   if (pay.test && !gw.allowTest) return refundAll('테스트 결제는 받지 않아 자동 취소', 'test');
   if (pay.total !== order.purchase.amount || pay.currency !== 'KRW') return refundAll('결제 금액이 주문과 달라 자동 취소', 'mismatch');
+  const list = await store.purchases(code);
+  // 앞선 시도가 기록까지 마치고 상태만 못 바꿨으면 — 다시 기록하거나 돌려주지 않고 마무리만 한다
+  if (list.some((p) => p.paymentId === paymentId)) {
+    await store.setOrderStatus(paymentId, 'paid');
+    return { ok: true, code, ...(await bundleGift(store, order, code)) };
+  }
+  if ((pay.paidAt ?? now) - order.at > ORDER_TTL) return refundAll('주문을 만든 지 오래 지난 결제라 자동 취소', 'expired');
   // 결제창을 연 사이 다른 기기에서 먼저 산 것이 있으면 겹친 결제다 — 기록하지 않고 돌려준다
-  const check = checkPurchase(await store.purchases(order.code), order.purchase, order.season, PRICES, OFFER_RULES, order.at);
+  const check = checkPurchase(list, order.purchase, order.season, PRICES, OFFER_RULES, order.at);
   if (check !== 'ok') return refundAll('이미 열린 리포트라 자동 취소', check);
-  await store.addPurchase(order.code, { ...order.purchase, at: now, paymentId });
+  await store.addPurchase(code, { ...order.purchase, at: now, paymentId });
   await store.setOrderStatus(paymentId, 'paid');
-  return { ok: true, code: order.code, ...(await bundleGift(store, order)) };
+  return { ok: true, code, ...(await bundleGift(store, order, code)) };
 }
 
 /** 전체 묶음(19,900원)을 사면 결제하자마자 친구에게 줄 선물 코드(고민 리포트 3,900원 하나)를 준다. 실패해도 결제는 성공으로 둔다 */
-async function bundleGift(store: Store, order: Order): Promise<{ gift?: string }> {
+async function bundleGift(store: Store, order: Order, code: string): Promise<{ gift?: string }> {
   // 할인 코드로 산 결제는 이벤트에 들지 않는다
   if (order.purchase.kind !== 'all' || order.purchase.promo) return {};
   try {
-    const g = await store.takeGift(order.paymentId, order.code);
+    const g = await store.takeGift(order.paymentId, code);
     return g ? { gift: g } : {};
   } catch {
     return {};
@@ -309,29 +347,44 @@ export async function useCoupon(store: Store, body: { code?: unknown; coupon?: u
   return { ok: true, code };
 }
 
-export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; target?: unknown }): Promise<ApiResult> {
+export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; target?: unknown }, now = Date.now()): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   const want = typeof body.target === 'string' ? normalizeCode(body.target) : null;
   if (!want || !(await store.hasAccount(want))) return { ok: false, merged: 0 };
   const target = await resolve(store, want);
   const mine = own && (await store.hasAccount(own)) ? await resolve(store, own) : null;
   if (!mine || mine === target) return { ok: true, merged: 0, code: target };
-  const mineList = await store.purchases(mine);
+  // 이 코드를 합치는 일을 먼저 맡는다 — 같은 코드를 동시에 여러 번 합쳐 같은 돈을 여러 번 돌려받지 못하게
+  if (!(await store.claimAlias(mine, target))) return { ok: true, merged: 0, code: await resolve(store, mine) };
+  // 그사이 상대 코드가 거꾸로 이 코드로 합쳐졌으면(서로를 가리키면) 물리고 다시 하게 한다
+  if (await store.aliasOf(target)) {
+    await store.dropAlias(mine);
+    return { ok: false, merged: 0, reason: 'busy' };
+  }
+  const theirs = await store.purchases(target);
+  // 이번에 실제로 옮긴 기록만 셈한다
+  const moved = await store.movePurchases(mine, target);
+  await store.moveGifts(mine, target).catch(() => undefined);
   let refund = 0;
-  if (mineList.length) {
-    const theirs = await store.purchases(target);
-    const joined = [...theirs, ...mineList];
+  if (moved.length) {
+    const joined = [...theirs, ...moved];
     const back = overpaid(joined);
-    await store.movePurchases(mine, target);
     for (let i = 0; i < joined.length; i++) {
       const amt = back[i];
-      const pid = joined[i].paymentId;
-      if (!amt || !pid) continue;
-      await gw.cancel(pid, amt, '구매 코드를 합치며 겹쳐 낸 금액 환불');
-      await store.addRefund(target, pid, amt);
+      const p = joined[i];
+      if (!amt || !p.paymentId) continue;
+      try {
+        await gw.cancel(p.paymentId, amt, '구매 코드를 합치며 겹쳐 낸 금액 환불');
+      } catch (e) {
+        // 합치기는 이미 맡았으니 되풀이하지 않는다 — 돌려주지 못한 돈은 기록을 보고 손으로 돌려준다
+        console.error('redeem refund failed', p.paymentId, amt, e instanceof Error ? e.message : e);
+        continue;
+      }
+      await store.addRefund(target, p.paymentId, amt);
       refund += amt;
+      // 전액 돌려준 결제로 받은 이벤트 코드는 끝낸다 (샀다가 합쳐 돌려받기를 되풀이해 코드만 모으지 못하게)
+      if ((p.refunded ?? 0) + amt >= p.amount) await store.voidGift(p.paymentId, now).catch(() => undefined);
     }
   }
-  await store.setAlias(mine, target);
-  return { ok: true, merged: mineList.length, code: target, ...(refund ? { refund } : {}) };
+  return { ok: true, merged: moved.length, code: target, ...(refund ? { refund } : {}) };
 }

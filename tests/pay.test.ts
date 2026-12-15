@@ -30,7 +30,7 @@ function memStore() {
   const rows = new Map<string, StoredPurchase[]>();
   const orders = new Map<string, Order>();
   const coupons = new Map<string, { expires: number; used: boolean }>();
-  const gifts: { code: string; pid?: string; to?: string }[] = [];
+  const gifts: { code: string; pid?: string; to?: string; voided?: boolean }[] = [];
   const store: Store = {
     async createAccount(code) {
       if (accounts.has(code)) return false;
@@ -39,13 +39,22 @@ function memStore() {
     },
     hasAccount: async (code) => accounts.has(code),
     aliasOf: async (code) => alias.get(code) ?? null,
-    setAlias: async (from, to) => void alias.set(from, to),
+    async claimAlias(from, to) {
+      if (alias.has(from)) return false;
+      alias.set(from, to);
+      return true;
+    },
+    dropAlias: async (from) => void alias.delete(from),
     purchases: async (code) => [...(rows.get(code) ?? [])],
     addPurchase: async (code, p) => void rows.set(code, [...(rows.get(code) ?? []), p]),
     async movePurchases(from, to) {
-      rows.set(to, [...(rows.get(to) ?? []), ...(rows.get(from) ?? [])]);
+      const moved = rows.get(from) ?? [];
+      rows.set(to, [...(rows.get(to) ?? []), ...moved]);
       rows.delete(from);
+      return moved;
     },
+    moveGifts: async (from, to) => gifts.filter((g) => g.to === from).forEach((g) => (g.to = to)),
+    voidGift: async (pid) => gifts.filter((g) => g.pid === pid).forEach((g) => (g.voided = true)),
     async addRefund(code, pid, amount) {
       rows.set(
         code,
@@ -296,6 +305,151 @@ describe('구매 코드 합치기 — 겹쳐 낸 돈은 그 결제를 부분 취
     const g = fakeGateway();
     const a = await newAccount(store);
     expect(await redeem(store, g.gw, { code: a, target: 'MG-ZZZZ-ZZZZ' })).toEqual({ ok: false, merged: 0 });
+  });
+
+  it('같은 코드를 동시에 여러 번 합쳐도 돌려주는 돈은 한 번뿐이다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buy(store, g, a, one('career'));
+    const second = await buy(store, g, b, one('career'));
+    const all = await Promise.all(Array.from({ length: 8 }, () => redeem(store, g.gw, { code: b, target: a })));
+    expect(all.filter((r) => r.refund)).toHaveLength(1);
+    expect(g.cancels).toEqual([{ id: second.paymentId, amount: 3900 }]);
+    expect((await listPurchases(store, a)).purchases).toHaveLength(2);
+  });
+
+  it('두 코드를 서로에게 동시에 합쳐도 서로를 가리키게 되지 않는다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buy(store, g, a, one('career'));
+    await buy(store, g, b, one('love'));
+    const both = await Promise.all([redeem(store, g.gw, { code: b, target: a }), redeem(store, g.gw, { code: a, target: b })]);
+    // 한쪽만 합쳐지거나, 둘 다 물리고 다시 해 달라고 답한다 — 서로를 가리키지 않는다
+    expect(both.filter((r) => Number(r.merged) > 0).length).toBeLessThanOrEqual(1);
+    const [ra, rb] = [(await listPurchases(store, a)).code, (await listPurchases(store, b)).code];
+    expect(ra === rb || (ra === a && rb === b)).toBe(true);
+    // 다시 합치면 한 코드에 기록이 모두 모인다
+    await redeem(store, g.gw, { code: b, target: a });
+    const la = await listPurchases(store, a);
+    expect(la.code).toBe((await listPurchases(store, b)).code);
+    expect(la.purchases).toHaveLength(2);
+  });
+
+  it('돌려준 돈은 동시에 기록해도 빠지지 않는다 (같은 묶음에 두 코드를 함께 합칠 때)', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    const c = await newAccount(store);
+    await buy(store, g, b, one('career'));
+    await buy(store, g, c, one('career'));
+    await buy(store, g, a, allOf());
+    await Promise.all([redeem(store, g.gw, { code: b, target: a }), redeem(store, g.gw, { code: c, target: a })]);
+    const cancelled = g.cancels.reduce((n, x) => n + (x.amount ?? 0), 0);
+    const recorded = (rows.get(a) ?? []).reduce((n, p) => n + (p.refunded ?? 0), 0);
+    expect(recorded).toBe(cancelled);
+  });
+
+  it('전액 돌려준 결제로 받은 이벤트 코드는 끝나고, 받은 코드는 합친 코드로 따라온다', async () => {
+    const { store, gifts } = memStore();
+    gifts.push({ code: 'FREE-AAAA-AAAA' }, { code: 'FREE-BBBB-BBBB' });
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buy(store, g, a, one('career'));
+    await buy(store, g, b, one('career'));
+    expect(await claimGift(store, { code: b })).toMatchObject({ ok: true, gift: 'FREE-AAAA-AAAA' });
+    await redeem(store, g.gw, { code: b, target: a });
+    expect(gifts[0]).toMatchObject({ to: a, voided: true });
+  });
+
+  it('합친 코드를 따라가는 단계에는 끝이 있다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const codes = [];
+    for (let i = 0; i < 30; i++) codes.push(await newAccount(store));
+    for (let i = 0; i < 29; i++) await redeem(store, g.gw, { code: codes[i], target: codes[i + 1] });
+    let asks = 0;
+    const aliasOf = store.aliasOf;
+    store.aliasOf = (c) => (asks++, aliasOf(c));
+    await listPurchases(store, codes[0]);
+    expect(asks).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('결제 확인 — 중간에 멈추거나 늦게 와도 돈과 기록이 어긋나지 않는다', () => {
+  it('결제창을 연 사이 코드를 합쳤으면 지금 코드에 기록한다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    const prep = await prepare(store, { code: a, purchase: one('career'), season: Y27 }, NOW);
+    await redeem(store, g.gw, { code: a, target: b });
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW' });
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toMatchObject({ ok: true, code: b });
+    expect((await listPurchases(store, a)).purchases).toHaveLength(1);
+  });
+
+  it('자동 취소가 실패하면 주문을 되돌려 다시 확인할 수 있게 한다', async () => {
+    const { store, orders } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    await buy(store, g, a, one('career'));
+    const prep = await prepare(store, { code: a, purchase: one('love'), season: Y27 }, NOW);
+    await buy(store, g, a, one('love'));
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW' });
+    const cancel = g.gw.cancel;
+    g.gw.cancel = async () => {
+      throw new Error('cancel 500');
+    };
+    await expect(confirm(store, g.gw, prep.paymentId, NOW)).rejects.toThrow();
+    expect(orders.get(prep.paymentId as string)?.status).toBe('ready');
+    g.gw.cancel = cancel;
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    expect(g.cancels.at(-1)).toEqual({ id: prep.paymentId, amount: null });
+  });
+
+  it('기록은 했는데 상태만 못 바꿨으면 다시 확인할 때 돌려주지 않고 마무리한다', async () => {
+    const { store, orders } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const prep = await prepare(store, { code: a, purchase: one('career'), season: Y27 }, NOW);
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW' });
+    const set = store.setOrderStatus;
+    store.setOrderStatus = async (id, status) => {
+      if (status === 'paid') throw new Error('db 503');
+      return set(id, status);
+    };
+    await expect(confirm(store, g.gw, prep.paymentId, NOW)).rejects.toThrow();
+    store.setOrderStatus = set;
+    expect(orders.get(prep.paymentId as string)?.status).toBe('ready');
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toMatchObject({ ok: true, code: a });
+    expect(g.cancels).toEqual([]);
+    expect((await listPurchases(store, a)).purchases).toHaveLength(1);
+  });
+
+  it('주문을 만든 지 오래 지나 결제된 것은 기록하지 않고 돌려준다 (지난 할인값으로 사지 못하게)', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const prep = await prepare(store, { code: a, purchase: one('career'), season: Y27 }, NOW);
+    const late = NOW + 4 * 3600_000;
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW', paidAt: late });
+    expect(await confirm(store, g.gw, prep.paymentId, late)).toMatchObject({ ok: false, reason: 'expired' });
+    expect(g.cancels).toEqual([{ id: prep.paymentId, amount: null }]);
+  });
+
+  it('제때 결제됐으면 확인이 늦게 와도(웹훅 다시 보내기) 기록한다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const prep = await prepare(store, { code: a, purchase: one('career'), season: Y27 }, NOW);
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW', paidAt: NOW + 60_000 });
+    expect(await confirm(store, g.gw, prep.paymentId, NOW + 24 * 3600_000)).toMatchObject({ ok: true });
   });
 });
 
