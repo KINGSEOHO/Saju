@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRICE_OPTIONS, PRICE_ORDER } from '../src/config/plans.ts';
-import { FUNNEL_EVENTS } from '../src/lib/funnel.ts';
+import { FUNNEL_EVENTS, PAY_STEPS } from '../src/lib/funnel.ts';
 import { computeFunnel, withOriginalTime, type RawData } from '../src/lib/stats.ts';
 
 const sent: { type: string; meta: unknown }[] = [];
@@ -130,10 +130,22 @@ describe('받는 쪽(시트 스크립트·자체 서버)과 이름이 같다', (
     }
   });
 
+  it('결제 단계 기록(결제창 엶 포함)을 시트 스크립트와 서버가 모두 받고, 결제수단·까닭 열이 있다', () => {
+    const gasEvents = listIn(gas, 'var EVENTS');
+    for (const e of PAY_STEPS) {
+      expect(gasEvents, e).toContain(e);
+      expect(server.includes(`'${e}'`), e).toBe(true);
+    }
+    for (const k of ['method', 'why']) {
+      expect(gas.includes(`['${k}',`), k).toBe(true);
+      expect(server.slice(server.indexOf('const META_KEYS')).includes(`'${k}'`), k).toBe(true);
+    }
+  });
+
   it('측정에 쓰는 항목·선택·금액 열은 맨 뒤에 붙인다 (예전 행의 열 위치가 그대로)', () => {
     const keys = [...gas.slice(gas.indexOf('var META'), gas.indexOf('];', gas.indexOf('var META'))).matchAll(/\['(\w+)',/g)].map((x) => x[1]);
     expect(keys.slice(0, 13)).toEqual(['dayStem', 'dayPillar', 'gender', 'ageGroup', 'strength', 'gyeokguk', 'yongsin', 'yongsinMethod', 'confidence', 'timeKnown', 'calendar', 'mbti', 'jobCat']);
-    expect(keys.slice(13)).toEqual(['item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content', 'card']);
+    expect(keys.slice(13)).toEqual(['item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content', 'card', 'method', 'why']);
     expect(listIn(server, 'const META_KEYS')).toEqual(expect.arrayContaining(['item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content']));
   });
 

@@ -100,6 +100,7 @@ async function confirmPayment(paymentId: string, sdkSaid = '', paymentToken?: st
   return {
     ok: false,
     reason: r.reason === 'owned' || r.reason === 'price' ? r.reason : 'fail',
+    why: `confirm ${String(r.reason ?? '')} ${String(r.status ?? '')}`.trim(),
     detail: tech(`결제 확인: ${String(r.reason)}${r.status ? ` ${String(r.status)}` : ''}${why} · 결제 번호 ${paymentId}${sdkSaid ? ` · 결제창 응답 ${sdkSaid}` : ''}`) ?? `결제 번호 ${paymentId}`,
   };
 }
@@ -170,7 +171,10 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     if (!prep.ok) return { ok: false, reason: prep.reason === 'owned' ? 'owned' : prep.reason === 'price' ? 'price' : 'fail', detail: tech(`주문 준비: ${String(prep.reason)}`) };
     const paymentId = prep.paymentId as string;
     try {
-      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount, ...(p.promo ? { promo: 1 } : {}) }));
+      sessionStorage.setItem(
+        STORAGE.payReturn,
+        JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount, ...(p.promo ? { promo: 1 } : {}), ...(buyer?.method ? { method: buyer.method } : {}), ...(buyer && !buyer.phone ? { lean: 1 } : {}) }),
+      );
     } catch {
       /* 돌아온 주소에서 결제 번호로 확인한다 */
     }
@@ -190,22 +194,93 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
       noticeUrls: [`${PAY_API}/webhook`],
       productType: 'PRODUCT_TYPE_DIGITAL',
       ...(PAY_PC_REDIRECT ? { windowType: { pc: 'REDIRECTION', mobile: 'REDIRECTION' } } : {}),
-      // 이니시스 V2는 구매자 이름·휴대폰 번호·이메일이 필수 — 결제창으로만 넘기고 우리 서버에는 보내지 않는다
-      ...(buyer ? { customer: { fullName: buyer.name, phoneNumber: buyer.phone, email: buyer.email } } : {}),
+      // 이니시스 V2는 구매자 이름이 필수, 휴대폰 번호·이메일은 컴퓨터 결제창에서만 필수 — 결제창으로만 넘기고 우리 서버에는 보내지 않는다
+      ...(buyer ? { customer: { fullName: buyer.name, ...(buyer.phone ? { phoneNumber: buyer.phone } : {}), ...(buyer.email ? { email: buyer.email } : {}) } } : {}),
     });
     // 컴퓨터에서는 여기로 돌아온다 (휴대폰은 주소가 넘어가서 resumePayment가 마저 한다)
-    if (!res || res.code)
+    // 결제창이 이 화면에서 끝났으니 '결제창에 가 있는 중' 표시를 지운다 (남겨 두면 다음에 열 때 돌아오지 못한 결제로 잘못 센다)
+    try {
+      sessionStorage.removeItem(STORAGE.payReturn);
+    } catch {
+      /* noop */
+    }
+    if (!res || res.code) {
+      if (!userCancelled(res)) needFullBuyer(buyer);
       return {
         ok: false,
         reason: userCancelled(res) ? 'cancel' : 'fail',
+        ...(userCancelled(res) ? {} : { why: `pg ${res?.pgCode ?? res?.code ?? ''}`.trim() }),
         // 카드사가 알려 준 이유(한도 초과 등)는 손님에게도 도움이 되므로 실제 사이트에서도 보여 준다
         detail: tech(`결제창: ${res?.code ?? '닫힘'} ${res?.pgCode ?? ''} ${res?.message ?? res?.pgMessage ?? ''}`.trim()) ?? (userCancelled(res) ? undefined : res?.pgMessage || res?.message),
       };
+    }
     at('결제 확인');
     // 결제창이 돌려준 것을 그대로 적어 둔다 (txId가 없으면 결제창이 결과를 못 돌려준 것)
     const sdkSaid = `${res.txId ? 'tx O' : 'tx X'} · ${res.transactionType ?? '-'} · 받은 항목 ${Object.keys(res).join(',')}`;
     return confirmPayment(paymentId, sdkSaid, res.paymentToken);
   }
+}
+
+/** 결제창으로 넘어가기 전에 적어 둔 것 — 결제 번호, 돌아갈 화면, 측정에 쓸 항목·선택·금액·결제수단, 이름만 넣고 결제했는지(lean) */
+interface Pending {
+  paymentId?: string;
+  hash?: string;
+  open?: string;
+  kind?: string;
+  amount?: number;
+  promo?: number;
+  method?: string;
+  lean?: number;
+}
+
+/** 휴대폰은 결제창에서 돌아오며 화면을 새로 그려서, 단계별 측정(결제 완료·닫음·안 됨)을 여기서 남긴다 */
+const markStep = (saved: Pending, step: 'paid' | 'pay_cancel' | 'pay_fail', why?: string) =>
+  void import('./funnel.ts').then((m) =>
+    m.track(
+      step,
+      { ...(saved.open ? { item: saved.open } : {}), ...(saved.kind ? { offer: saved.kind } : {}), ...(saved.amount ? { amount: saved.amount } : {}), ...(saved.method ? { method: saved.method } : {}), ...(why ? { why } : {}) },
+      false,
+    ),
+  );
+
+/** 이름만 넣은 결제를 결제사가 받아 주지 않았으면, 이번 탭에서는 휴대폰 번호·이메일 칸도 보여 준다 (결제 확인 창이 읽는다) */
+function needFullBuyer(buyer?: Buyer): void {
+  if (buyer && buyer.phone) return;
+  try {
+    sessionStorage.setItem(STORAGE.payFull, '1');
+  } catch {
+    /* noop */
+  }
+}
+
+/**
+ * 결제창으로 넘어갔다가 '뒤로'로 돌아왔을 때 — 돌아온 주소에 결제 결과가 없어서 resumePayment가 모른다.
+ * 결제를 마치고 돌아오는 길만 끊겼을 수 있어 서버에 한 번 물어보고, 아니면 '결제창 닫음'으로 남긴다.
+ * main.tsx가 사이트를 열 때와, 브라우저가 예전 화면을 그대로 되살렸을 때(pageshow) 부른다.
+ */
+export function resumeAbandoned(): void {
+  if (!PAY_LIVE || new URLSearchParams(location.search).has('pay_return')) return;
+  let saved: Pending = {};
+  try {
+    saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}');
+    if (!saved.paymentId) return;
+    if (saved.open) sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ open: saved.open }));
+    else sessionStorage.removeItem(STORAGE.payReturn);
+  } catch {
+    return;
+  }
+  // 되살아난 화면은 '결제하는 중…'에 멈춰 있다 — 결제 칸이 다시 누를 수 있게 푼다
+  window.dispatchEvent(new Event('mg-pay-abandoned'));
+  void call('confirm', { paymentId: saved.paymentId })
+    .then((r) => {
+      if (!(r.ok && typeof r.code === 'string')) return markStep(saved, 'pay_cancel', 'back');
+      markStep(saved, 'paid', 'back');
+      const code = r.code;
+      void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(code, undefined, typeof r.gift === 'string' ? r.gift : undefined, saved.kind !== 'cards' && !saved.promo));
+      window.dispatchEvent(new Event('mg-account'));
+      window.dispatchEvent(new Event('mg-pay-open'));
+    })
+    .catch(() => markStep(saved, 'pay_cancel', 'back'));
 }
 
 /**
@@ -216,7 +291,7 @@ export function resumePayment(): void {
   if (!PAY_LIVE) return;
   const q = new URLSearchParams(location.search);
   if (!q.has('pay_return')) return;
-  let saved: { paymentId?: string; hash?: string; open?: string; kind?: string; amount?: number; promo?: number } = {};
+  let saved: Pending = {};
   try {
     saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}');
     sessionStorage.removeItem(STORAGE.payReturn);
@@ -237,19 +312,18 @@ export function resumePayment(): void {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
   // code가 붙어 오면 결제를 하지 않았거나 실패한 것 — 확인할 것이 없다
   if (!paymentId) return;
-  // 휴대폰은 결제창에서 돌아오며 화면을 새로 그려서, 단계별 측정(결제 완료·닫음·안 됨)을 여기서 남긴다
-  const mark = (step: 'paid' | 'pay_cancel' | 'pay_fail') =>
-    void import('./funnel.ts').then((m) => m.track(step, { ...(saved.open ? { item: saved.open } : {}), ...(saved.kind ? { offer: saved.kind } : {}), ...(saved.amount ? { amount: saved.amount } : {}) }, false));
+  const mark = (step: 'paid' | 'pay_cancel' | 'pay_fail', why?: string) => markStep(saved, step, why);
   if (q.get('code')) {
     const msg = `${q.get('message') ?? ''}${q.get('pgMessage') ?? ''}`;
     if (/취소|cancel/i.test(msg)) return mark('pay_cancel');
-    mark('pay_fail');
+    mark('pay_fail', `pg ${q.get('pgCode') ?? q.get('code') ?? ''}`.trim());
+    if (saved.lean) needFullBuyer();
     window.alert(`결제를 마치지 못했어요.\n(${tech(`결제창: ${q.get('code')} ${q.get('pgCode') ?? ''} `) ?? ''}${q.get('pgMessage') ?? q.get('message') ?? ''} · 결제 번호 ${paymentId})`);
     return;
   }
   void confirmPayment(paymentId, `돌아옴 tx ${q.get('txId') ? 'O' : 'X'}`, q.get('paymentToken') ?? undefined)
     .then((r) => {
-      mark(r.ok ? 'paid' : 'pay_fail');
+      mark(r.ok ? 'paid' : 'pay_fail', r.ok ? undefined : r.why);
       if (!r.ok) window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
       else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift, saved.kind !== 'cards' && !saved.promo));
     })

@@ -39,7 +39,10 @@ export interface RedeemResult {
   refund?: number;
 }
 
-/** 결제할 때 결제대행사(이니시스 V2)가 필수로 받는 구매자 정보 — 회사 서버에는 보내지 않고 결제창으로만 넘긴다 */
+/**
+ * 결제할 때 결제대행사(이니시스 V2)가 필수로 받는 구매자 정보 — 회사 서버에는 보내지 않고 결제창으로만 넘긴다.
+ * 휴대폰 결제창은 이름만 필수라서 휴대폰 번호·이메일은 비어 있을 수 있다 (컴퓨터에서는 셋 다 필수).
+ */
 export interface Buyer {
   name: string;
   phone: string;
@@ -53,10 +56,11 @@ export const EASY_PAY_READY = true;
 
 /** 결제창에서 고를 수 있는 결제수단 (포트원 V2: CARD, 간편결제는 EASY_PAY + easyPayProvider) */
 export const PAY_METHODS = [
-  { id: 'CARD', label: '카드' },
+  // 앞의 넷을 먼저 보여 준다. 맨 앞이 기본 선택 — 앱 안 브라우저에서도 잘 넘어가는 간편결제를 위에 둔다
   { id: 'KAKAOPAY', label: '카카오페이' },
-  { id: 'NAVERPAY', label: '네이버페이' },
   { id: 'TOSSPAY', label: '토스페이' },
+  { id: 'NAVERPAY', label: '네이버페이' },
+  { id: 'CARD', label: '카드' },
   { id: 'SAMSUNGPAY', label: '삼성페이' },
   { id: 'PAYCO', label: '페이코' },
   // 이니시스 '간편결제서비스 사용현황'에서 '사용함'인 결제사만 둔다. 그 밖의 포트원 이름: SSGPAY · LPAY · APPLEPAY
@@ -64,7 +68,7 @@ export const PAY_METHODS = [
 export type PayMethod = (typeof PAY_METHODS)[number]['id'];
 
 /** 결제 결과 — 성공이면 구매 코드, 아니면 결제하지 않은 까닭 (cancel: 손님이 결제창을 닫음 · fail: 결제나 확인이 안 됨) */
-export type PayResult = { ok: true; code: string; /** 결제 이벤트로 받은 무료 코드 (이벤트가 끝났으면 없음) */ gift?: string } | { ok: false; reason: 'owned' | 'price' | 'cancel' | 'fail'; /** 어느 단계에서 왜 막혔는지 (고객센터·시험 때 알려 주는 용도 — 개인정보는 들어 있지 않다) */ detail?: string };
+export type PayResult = { ok: true; code: string; /** 결제 이벤트로 받은 무료 코드 (이벤트가 끝났으면 없음) */ gift?: string } | { ok: false; reason: 'owned' | 'price' | 'cancel' | 'fail'; /** 결제가 안 된 까닭을 짧게 (결제사 오류 번호 등 — 측정용, 개인정보 없음) */ why?: string; /** 어느 단계에서 왜 막혔는지 (고객센터·시험 때 알려 주는 용도 — 개인정보는 들어 있지 않다) */ detail?: string };
 
 export interface AccountApi {
   current(): Promise<Account>;

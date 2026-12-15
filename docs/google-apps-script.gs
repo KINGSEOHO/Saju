@@ -39,6 +39,9 @@ var META = [
   ['content', '소재'],
   // 카드 전부 열기(2026-12) — 어느 카드에서 가림 화면을 보고 눌렀는지. 뒤에 붙인다
   ['card', '카드'],
+  // 결제 단계(2026-12) — 고른 결제수단, 결제가 안 된 까닭(결제사 오류 번호 · back = 결제창에서 뒤로 돌아옴). 뒤에 붙인다
+  ['method', '결제수단'],
+  ['why', '까닭'],
 ];
 
 var TABLES = {
@@ -71,7 +74,7 @@ var FEATURES = ['monthly', 'compat', 'daeun_detail', 'pdf', 'expert', 'career_de
 var COMPARES = ['much_better', 'better', 'same', 'worse', 'never'];
 var TOPICS = ['wrong', 'bug', 'idea', 'other'];
 // 단계별 측정: 접속 → 결과 봄 → 고민 펼침 → (궁합 결과) → 상세·가격 화면 봄 → 결제 버튼 → 결제 완료
-var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid', 'pay_back', 'pay_cancel', 'pay_fail',
+var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'pay_open', 'paid', 'pay_back', 'pay_cancel', 'pay_fail',
   // 무료 화면을 어디까지 봤는지 (2026-12): 질문 답 · 카드 뒤집기 · 카드 풀이 열기 · 웹툰 회차 · 웹툰 마지막 컷
   'hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
 

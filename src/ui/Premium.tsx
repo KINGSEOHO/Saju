@@ -18,10 +18,12 @@ import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
 import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult, type PayMethod, type PayResult, type RedeemResult } from '../lib/account.ts';
 import { loadBuyer, rememberBuyer } from '../lib/buyerMemo.ts';
+import { externalHint, IN_APP_NAME, inApp, isIOS, openExternal, payHintApp, payMobile } from '../lib/inapp.ts';
 import { entOf, promoUsed, purchaseOf, withPromo, type Offer, type SeasonKey } from '../lib/entitlements.ts';
 import { applyPromo, notePromoUsed, promoOn } from '../lib/promo.ts';
 import { PROMO, promoLive } from '../config/plans.ts';
 import { track, type FunnelMeta } from '../lib/funnel.ts';
+import { STORAGE } from '../lib/storageKeys.ts';
 import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
 
@@ -126,7 +128,7 @@ function previewLocked(): boolean {
 }
 
 /** 결제 확인에서 먼저 보여 주는 결제수단 수 (카드 · 카카오페이 · 네이버페이) */
-const MAIN_METHODS = 3;
+const MAIN_METHODS = 4;
 
 /** 단계 번호 — 결제 확인을 '1 결제수단 → 2 구매자 정보 → 3 동의'로 읽히게 */
 function StepNo({ n }: { n: number }) {
@@ -138,8 +140,9 @@ function StepNo({ n }: { n: number }) {
 }
 
 /** 구매자 정보에서 무엇이 빠졌는지 한 줄로 */
-function buyerHint(name: string, digits: string, email: string): string {
+function buyerHint(name: string, digits: string, email: string, nameOnly: boolean): string {
   if (!name.trim()) return '이름을 넣어 주세요.';
+  if (nameOnly) return '';
   if (!/^01\d{8,9}$/.test(digits)) return '휴대폰 번호를 숫자만 넣어 주세요. 예) 01012345678';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return '이메일 주소를 확인해 주세요. 예) name@naver.com';
   return '';
@@ -158,13 +161,27 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
   const [email, setEmail] = useState(saved?.email ?? '');
   const [name, setName] = useState(saved?.name ?? '');
   const [phone, setPhone] = useState(saved?.phone ?? '');
-  const [method, setMethod] = useState<PayMethod>(saved?.method && PAY_METHODS.some((m) => m.id === saved.method) ? saved.method : 'CARD');
-  const [keep, setKeep] = useState(!!saved);
+  // 지난번에 고른 결제수단이 없으면 맨 앞(카카오페이)을 골라 둔다
+  const [method, setMethod] = useState<PayMethod>(saved?.method && PAY_METHODS.some((m) => m.id === saved.method) ? saved.method : PAY_METHODS[0].id);
+  // 휴대폰 결제창은 이름만 필수라서 휴대폰 번호·이메일 칸을 숨긴다 (이름만으로 결제사가 받아 주지 않았던 탭에서는 다시 세 칸)
+  const [nameOnly] = useState(() => {
+    try {
+      return payMobile() && sessionStorage.getItem(STORAGE.payFull) === null;
+    } catch {
+      return payMobile();
+    }
+  });
+  // 이름 한 칸뿐일 때는 다음에 다시 적지 않게 기억하기를 미리 골라 둔다 (풀 수 있다)
+  const [keep, setKeep] = useState(!!saved || nameOnly);
+  const hintApp = !free && !TOSS && payHintApp() ? inApp() : null;
   // 자주 쓰는 결제수단 셋만 먼저 보여 주고, 나머지는 '다른 결제수단 보기'로 (지난번에 고른 것이 뒤쪽이면 처음부터 펼친다)
   const [more, setMore] = useState(() => PAY_METHODS.findIndex((m) => m.id === saved?.method) >= MAIN_METHODS);
   const needEmail = !free && PAY_LIVE;
   const digits = phone.replace(/\D/g, '');
-  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && name.trim().length > 0 && /^01\d{8,9}$/.test(digits);
+  const emailOk = name.trim().length > 0 && (nameOnly || (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && /^01\d{8,9}$/.test(digits)));
+  // 숨긴 칸은 지난번에 기억해 둔 값이 온전할 때만 함께 넘긴다 (없으면 이름만)
+  const okPhone = /^01\d{8,9}$/.test(digits) ? digits : '';
+  const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? email.trim() : '';
   return (
     <div className="panel mt-4" role="alertdialog" aria-label="잠금 해제 확인">
       <p className="text-ui font-bold text-ink">
@@ -179,15 +196,27 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
               ? '아래에 동의하면 토스 결제 화면으로 넘어가요.'
               : PAYWALL_DEMO && !PAY_LIVE
               ? '결제 화면으로 넘어가는 자리예요. 시안이라 실제로 결제되지 않고 바로 열려요.'
-              : '아래 세 가지만 하면 돼요. 결제수단을 고르고, 구매자 정보를 넣고, 동의하면 결제 화면으로 넘어가요.'}
+              : `아래 세 가지만 하면 돼요. 결제수단을 고르고, ${nameOnly ? '이름을 넣고' : '구매자 정보를 넣고'}, 동의하면 결제 화면으로 넘어가요.`}
       </p>
+      {hintApp && (
+        <div className="mt-4 rounded-xl border border-line bg-bg px-4 py-3 text-label text-ink-2" data-pay-inapp>
+          <p>
+            {IN_APP_NAME[hintApp]} 안에서는 결제 화면으로 안 넘어갈 때가 있어요. 그럴 땐 다른 브라우저로 열어 주세요. {isIOS() ? externalHint(hintApp) : ''}
+          </p>
+          {!isIOS() && (
+            <button type="button" className="btn-small mt-3" onClick={() => openExternal()}>
+              Chrome으로 열기
+            </button>
+          )}
+        </div>
+      )}
       {!free && EASY_PAY_READY && !TOSS && (
         <fieldset className="mt-6" data-pay-method>
           <legend className="text-ui font-bold text-ink">
             <StepNo n={1} />
             결제수단을 골라 주세요
           </legend>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {(more ? PAY_METHODS : PAY_METHODS.slice(0, MAIN_METHODS)).map((m) => (
               <label
                 key={m.id}
@@ -211,22 +240,26 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
         <div className="mt-8">
           <p className="text-ui font-bold text-ink">
             <StepNo n={2} />
-            구매자 정보를 넣어 주세요
+            {nameOnly ? '이름을 넣어 주세요' : '구매자 정보를 넣어 주세요'}
           </p>
           <p className="mt-1 text-label text-sub">결제대행사로만 넘어가고, 명경사주 서버에는 저장하지 않아요.</p>
           <label className="mt-3 block">
             <span className="text-label font-semibold text-ink-2">이름</span>
             <input autoComplete="name" className="field mt-1.5" placeholder="예) 김명경" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="mt-3 block">
-            <span className="text-label font-semibold text-ink-2">휴대폰 번호</span>
-            <input type="tel" inputMode="numeric" autoComplete="tel" className="field mt-1.5" placeholder="예) 01012345678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-          <label className="mt-3 block">
-            <span className="text-label font-semibold text-ink-2">이메일</span>
-            <input id="pay-email" type="email" inputMode="email" autoComplete="email" className="field mt-1.5" placeholder="예) name@naver.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          {needEmail && !emailOk && (name || phone || email) && <p className="mt-2 text-label font-semibold text-ink">{buyerHint(name, digits, email)}</p>}
+          {!nameOnly && (
+            <>
+              <label className="mt-3 block">
+                <span className="text-label font-semibold text-ink-2">휴대폰 번호</span>
+                <input type="tel" inputMode="numeric" autoComplete="tel" className="field mt-1.5" placeholder="예) 01012345678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </label>
+              <label className="mt-3 block">
+                <span className="text-label font-semibold text-ink-2">이메일</span>
+                <input id="pay-email" type="email" inputMode="email" autoComplete="email" className="field mt-1.5" placeholder="예) name@naver.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+            </>
+          )}
+          {needEmail && !emailOk && (name || phone || email) && <p className="mt-2 text-label font-semibold text-ink">{buyerHint(name, digits, email, nameOnly)}</p>}
           <label className="mt-4 flex cursor-pointer items-start gap-3 text-label text-ink-2" data-pay-keep>
             <input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-accent" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
             <span>
@@ -236,7 +269,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           <details className="mt-3 text-cap text-sub">
             <summary className="cursor-pointer font-semibold text-ink-2">이 정보가 왜 필요한가요?</summary>
             <p className="mt-2">
-              이름·휴대폰 번호·이메일은 결제대행사가 결제 처리와 결제 안내를 위해 꼭 받는 정보예요. 결제대행사에만 넘기고 명경사주 서버에는 저장하지 않아요. 보관은 전자상거래법에 따라 5년이에요.
+              {nameOnly ? '이름은' : '이름·휴대폰 번호·이메일은'} 결제대행사가 결제 처리와 결제 안내를 위해 꼭 받는 정보예요. 결제대행사에만 넘기고 명경사주 서버에는 저장하지 않아요. 보관은 전자상거래법에 따라 5년이에요.
               입력하지 않으면 결제할 수 없어요. ‘이 휴대폰에만 기억’을 고르면 이 브라우저에만 남고, 체크를 풀고 결제하면 지워져요(
               <a href="#/privacy" {...BLANK} className="underline">
                 개인정보처리방침
@@ -293,7 +326,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
             <span>
               <b className="text-ink">(필수)</b> 개인정보 처리에 동의해요. 구매 기록({TOSS ? '토스 주문 번호' : '구매 코드'} · 상품 · 금액 · {TOSS ? '' : '결제 번호 · '}생일로 만든 짧은 사주 구분값,
               궁합·재회는 상대 구분값도)을 결제 확인과 다시 보기를 위해 5년 보관해요.
-              {needEmail ? ' 위 이름·휴대폰 번호·이메일은 결제대행사에만 넘기고, 결제대행사가 전자상거래법에 따라 5년 보관해요.' : ''} 이름·생년월일은 보내지 않아요. 동의하지 않으면 결제할 수 없어요(
+              {needEmail ? ` 위 ${nameOnly ? '이름은' : '이름·휴대폰 번호·이메일은'} 결제대행사에만 넘기고, 결제대행사가 전자상거래법에 따라 5년 보관해요.` : ''} 이름·생년월일은 보내지 않아요. 동의하지 않으면 결제할 수 없어요(
               <a href="#/privacy" {...BLANK} className="underline">
                 개인정보처리방침
               </a>
@@ -304,7 +337,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
       )}
       {!free && !busy && !(agree && adult && privacy && (!needEmail || emailOk)) && (
         <p className="mt-5 text-center text-label text-sub" aria-live="polite">
-          {needEmail && !emailOk ? '구매자 정보를 넣으면 결제 버튼이 켜져요.' : '동의에 체크하면 결제 버튼이 켜져요.'}
+          {needEmail && !emailOk ? `${nameOnly ? '이름을' : '구매자 정보를'} 넣으면 결제 버튼이 켜져요.` : '동의에 체크하면 결제 버튼이 켜져요.'}
         </p>
       )}
       <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
@@ -316,7 +349,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           type="button"
           className="btn-primary"
           onClick={() => {
-            const buyer = needEmail ? { name: name.trim(), phone: digits, email: email.trim(), method } : undefined;
+            const buyer = needEmail ? { name: name.trim(), phone: nameOnly ? okPhone : digits, email: nameOnly ? okEmail : email.trim(), method } : undefined;
             if (buyer) rememberBuyer(buyer, keep);
             onYes(buyer);
           }}
@@ -626,9 +659,20 @@ export function Premium({
     if (asking && !busy) track('pay_back', { item: id, offer: offerName(asking), amount: asking.cost, ...where }, false);
     close();
   };
+  // 결제창으로 넘어갔다가 '뒤로'로 돌아와 예전 화면이 그대로 되살아났으면 '결제하는 중…'을 풀어 준다 (lib/payApi.ts의 resumeAbandoned)
+  useEffect(() => {
+    const free = () => {
+      setBusy(false);
+      close();
+    };
+    window.addEventListener('mg-pay-abandoned', free);
+    return () => window.removeEventListener('mg-pay-abandoned', free);
+  }, []);
   const payNow = async (buyer?: Buyer) => {
     if (!asking || busy) return;
     const o = asking;
+    // 확인 창에서 '결제하기'를 눌러 결제창을 여는 순간 — 여기서부터 결제 완료까지 어디서 끊기는지 본다
+    if (o.cost > 0) track('pay_open', { item: id, offer: offerName(o), amount: o.cost, ...(buyer?.method ? { method: buyer.method } : {}), ...where }, false);
     setBusy(true);
     // 시안에서는 흉내 서버가 바로 확인한다. 실제로는 결제 확인 서버가 최신 기록으로 다시 본 뒤에만 승인한다
     const r = await onTake!(o, buyer).catch(() => null);
@@ -639,9 +683,10 @@ export function Premium({
       return setDone({ title: '결제를 마치지 못했어요.', text: '잠시 뒤 다시 해 주세요.' });
     }
     // 결제창을 닫았거나 결제가 안 된 경우를 따로 센다 (이미 산 것·금액 바뀜은 세지 않는다)
-    if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail')) track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
+    if (!r.ok && (r.reason === 'cancel' || r.reason === 'fail'))
+      track(r.reason === 'cancel' ? 'pay_cancel' : 'pay_fail', { item: id, offer: offerName(o), amount: o.cost, ...(buyer?.method ? { method: buyer.method } : {}), ...(r.why ? { why: r.why } : {}), ...where }, false);
     if (r.ok) {
-      track('paid', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
+      track('paid', { item: id, offer: offerName(o), amount: o.cost, ...(buyer?.method ? { method: buyer.method } : {}), ...where }, false);
       if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
       showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code);
       return setDone({

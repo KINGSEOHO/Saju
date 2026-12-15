@@ -12,11 +12,19 @@
  * 시안(PAYWALL_DEMO)에서는 어디에도 보내지 않고, 이 기기 안에만 남겨 시안 상자에서 확인한다.
  */
 import { cardsLive, PAYWALL_DEMO } from '../config/plans.ts';
+import { inApp } from './inapp.ts';
 import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
-export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop | Play;
+export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'pay_open' | 'paid' | Drop | Play;
+/**
+ * 결제 단계 — 결제 버튼(pay_click) → 확인 창에서 '결제하기'를 눌러 결제창을 엶(pay_open) → 결제 완료(paid) 또는 빠져나감(Drop).
+ * 이 기록에는 지금 앱 안 브라우저 종류(app)를 꼭 붙인다 — 결제창에서 다른 브라우저로 돌아온 경우도 알 수 있게.
+ */
+export const PAY_STEPS: Step[] = ['pay_click', 'pay_open', 'paid', 'pay_back', 'pay_cancel', 'pay_fail'];
+/** 2026-12-23 00:00 한국 시각 — 고른 결제수단(method)과 결제가 안 된 까닭(why)은 처리방침 시행일부터 남긴다 */
+export const PAY_META_FROM = Date.UTC(2026, 11, 22, 15);
 /**
  * 무료 화면을 어디까지 즐겼는지 — 질문에 답함(hit_answer: 몇 번째 · 답) · 카드 뒤집음(card_flip) · 카드 풀이 엶(card_open) ·
  * 웹툰 회차 엶(toon_ep) · 그 회차의 마지막 컷까지 봄(toon_end). 단계별 표에는 넣지 않는다.
@@ -78,6 +86,15 @@ export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
   if (!live && (PLAY_EVENTS as Step[]).includes(step)) return;
   if (once && seen(key)) return;
   pixel(step, meta);
+  if (PAY_STEPS.includes(step)) {
+    const app = inApp();
+    if (app) meta = { ...meta, app };
+    if (!PAYWALL_DEMO && Date.now() < PAY_META_FROM) {
+      meta = { ...meta };
+      delete meta.method;
+      delete meta.why;
+    }
+  }
   if (live && ageGroup !== null) meta = { ...meta, ageGroup };
   if (PAYWALL_DEMO) {
     const item = { step, meta, at: Date.now() };
@@ -90,7 +107,8 @@ export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
     window.dispatchEvent(new Event('mg-funnel'));
     return;
   }
-  void send('events', { sessionId: sessionId(), type: step, meta: { ...meta, ...sourceMeta() } });
+  // 들어올 때 기억한 경로(sourceMeta)를 붙이되, 결제 단계의 app은 지금 브라우저 것을 쓴다
+  void send('events', { sessionId: sessionId(), type: step, meta: { ...sourceMeta(), ...meta } });
 }
 
 /** 시안 전용 — 이 기기에서 남긴 단계 (보내지 않은 것) */
@@ -125,6 +143,7 @@ export const STEP_LABEL: Record<Step, string> = {
   detail_view: '상세까지 봄',
   lock_view: '가격 화면 봄',
   pay_click: '결제 버튼 누름',
+  pay_open: '결제창 엶',
   paid: '결제 완료',
   pay_back: '확인 창 닫음',
   pay_cancel: '결제창 닫음',

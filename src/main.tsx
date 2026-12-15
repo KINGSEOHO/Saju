@@ -6,6 +6,7 @@ import './index.css';
 import { captureSource } from './lib/source.ts';
 import { capturePromo } from './lib/promo.ts';
 import { applyTextSize, loadTextSize } from './lib/textSize.ts';
+import { STORAGE } from './lib/storageKeys.ts';
 
 applyTextSize(loadTextSize());
 captureSource();
@@ -13,6 +14,16 @@ capturePromo();
 
 // 휴대폰 결제창에서 돌아왔으면 결제 확인을 마저 하고 결제하던 화면으로 — 그때만 결제 코드를 불러온다 (첫 화면을 가볍게)
 if (location.search.includes('pay_return')) void import('./lib/payApi.ts').then((m) => m.resumePayment());
+// 결제창으로 넘어갔다가 '뒤로'로 돌아온 경우 — 적어 둔 결제 번호가 남아 있을 때만 결제 코드를 불러온다
+const abandoned = () => {
+  try {
+    if (!location.search.includes('pay_return') && sessionStorage.getItem(STORAGE.payReturn)?.includes('paymentId')) void import('./lib/payApi.ts').then((m) => m.resumeAbandoned());
+  } catch {
+    /* 저장이 막힌 브라우저 */
+  }
+};
+abandoned();
+window.addEventListener('pageshow', (e) => e.persisted && abandoned());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
