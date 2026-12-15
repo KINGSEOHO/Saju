@@ -1,7 +1,7 @@
 /** 결과 화면 — 사주 계산·풀이 엔진과 함께 따로 불러온다 (첫 화면을 가볍게) */
 import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES } from '../config/plans.ts';
+import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, TRIM_FREE } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
 import { entOf, sajuKey } from '../lib/entitlements.ts';
 import { EventGate } from './PurchaseCode.tsx';
@@ -662,7 +662,9 @@ export default function Result({ input }: { input: BirthInput }) {
             지금 어떤 고민이 있어요?
           </h2>
           <p className="mx-auto mt-2 max-w-[30em] text-center text-label text-sub">
-            고민마다 한 줄 답과 그 이유, 지금 보이는 신호는 무료예요. 좋은 시기·피할 시기와 지금 할 일을 담은 상세 리포트가 유료예요.
+            {TRIM_FREE
+              ? '고민마다 리포트에 어떤 답이 들어 있는지 미리 볼 수 있어요. 한 줄 답과 그 이유, 좋은 시기·피할 시기와 지금 할 일은 상세 리포트에 있어요.'
+              : '고민마다 한 줄 답과 그 이유, 지금 보이는 신호는 무료예요. 좋은 시기·피할 시기와 지금 할 일을 담은 상세 리포트가 유료예요.'}
           </p>
           <BundleNote
             a={a}

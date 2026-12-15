@@ -31,6 +31,10 @@ export const POLICY_VERSIONS: { date: string; note: string; /** 개인정보처�
   // 앞날의 시행일은 맨 위에 둔다 — 화면의 '시행일'은 오늘까지 시행된 판 가운데 가장 늦은 날짜를 고른다 (effectiveDate)
   {
     date: '2026년 12월 15일',
+    note: '요금 안내의 무료 범위 설명을 바로잡음 — 결제를 연 뒤로 고민 리포트는 한 줄 답과 이유도 상세 리포트에 담겨 있음 (어떤 답이 들어 있는지만 미리 보여 드림)',
+  },
+  {
+    date: '2026년 12월 15일',
     only: 'privacy',
     note: '사주 구분값을 생일을 알아낼 수 없는 짧은 값(256개 가운데 하나)으로 바꾸고, 궁합·재회의 상대 구분값·카카오톡 공유에 담기는 이름·접속 기록을 받는 업체를 바르게 적음. 결과 보기 기록에 성별이 함께 남는다는 것을 적음',
   },
@@ -54,6 +58,9 @@ const dayOf = (date: string) => {
   return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - 9 * 3600_000 : 0;
 };
 /** 오늘까지 시행된 판 가운데 가장 늦은 시행일 (앞날의 판은 예고로만 보인다) */
+/** 바뀐 내역 — 화면에는 최근 것부터 */
+export const POLICY_HISTORY = [...POLICY_VERSIONS].sort((a, b) => dayOf(b.date) - dayOf(a.date));
+
 export function effectiveDate(privacy: boolean, now = Date.now()): string {
   const live = POLICY_VERSIONS.filter((v) => (privacy || !v.only) && dayOf(v.date) <= now).sort((a, b) => dayOf(b.date) - dayOf(a.date));
   return (live[0] ?? POLICY_VERSIONS[POLICY_VERSIONS.length - 1]).date;

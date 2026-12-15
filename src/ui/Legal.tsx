@@ -5,7 +5,7 @@
 import { TOSS } from '../config/toss.ts';
 import { tossCopy } from '../lib/toss.ts';
 import { useState, type ReactNode } from 'react';
-import { BUSINESS, POLICY_DATE, POLICY_VERSIONS, PRIVACY_DATE } from '../config/business.ts';
+import { BUSINESS, POLICY_DATE, POLICY_HISTORY, PRIVACY_DATE } from '../config/business.ts';
 import { BETA_FREE, PRICES, PROMO } from '../config/plans.ts';
 import { clearAllLocal, deviceIdForRequest, STORAGE } from '../lib/storageKeys.ts';
 
@@ -309,8 +309,8 @@ function Privacy() {
       <Sec n={12} h="방침의 변경">
         <p>이 방침을 바꿀 때는 시행 7일 전부터 사이트에 알려요. 이용자의 권리에 중요한 변경은 30일 전부터 알려요.</p>
         <ul className="space-y-1 text-label text-sub">
-          {POLICY_VERSIONS.map((v) => (
-            <li key={v.date}>
+          {POLICY_HISTORY.map((v, i) => (
+            <li key={`${v.date}-${i}`}>
               {v.date} 시행 — {v.note}
             </li>
           ))}
@@ -394,9 +394,9 @@ function Pricing() {
           돌려드려요.
         </p>
         <p>
-          생년월일만 넣으면 무료로 보는 풀이(한 줄 결론과 근거, 평소의 나 맞혀 보기, 풀이 리포트, 인생 웹툰 1화, 사주 원판과 시간 보정 내역, 이번 달 운의 제목과 점수, 고민마다 한 줄 답과 이유)는
-          결제와 상관없이 늘 무료예요. <b className="text-ink">2026년 12월 5일부터</b> 그 밖의 세부 풀이 카드(운의 흐름, MBTI × 사주, 지금 하는 일과 나, 교차 검증, 전문 분석, 만세력 세부 표)와 인생
-          웹툰 2~4화는 앞부분까지 무료이고, 나머지는 ‘카드 전부 열기’로 열어요. 그 전까지는 지금처럼 모두 무료로 볼 수 있어요.
+          생년월일만 넣으면 무료로 보는 풀이(한 줄 결론과 근거, 평소의 나 맞혀 보기, 풀이 리포트, 인생 웹툰 1화, 사주 원판과 시간 보정 내역, 이번 달 운의 제목과 점수, 고민 리포트에 어떤 답이 들어
+          있는지)는 결제와 상관없이 늘 무료예요. 고민 리포트의 한 줄 답과 이유·시기는 상세 리포트에 있어요. <b className="text-ink">2026년 12월 5일부터</b> 그 밖의 세부 풀이 카드(운의 흐름, MBTI ×
+          사주, 지금 하는 일과 나, 교차 검증, 전문 분석, 만세력 세부 표)와 인생 웹툰 2~4화는 앞부분까지 무료이고, 나머지는 ‘카드 전부 열기’로 열어요.
         </p>
         <p hidden={TOSS}>
           <b className="text-ink">결제 이벤트 (2026년 12월 31일까지)</b> 결제(유료)하고 후기를 남기면, 결제 한 건마다 고민 리포트(3,900원) 하나를 열 수 있는 무료 코드를 1개 드려요. 후기 내용·점수와
