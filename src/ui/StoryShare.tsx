@@ -61,6 +61,8 @@ export interface StoryData {
   mbti?: { type: string; nick: string; letters: MbtiLetter[] } | null;
   /** 사주로만 본 네 글자 (MBTI를 안 넣은 경우에 쓴다) */
   sajuLetters?: (string | null)[];
+  /** 일주 (카카오톡 카드의 큰 글자) — 생년월일은 아니다 */
+  ilju?: { hanja: string; ko: string };
 }
 
 /** MBTI × 사주 한 줄 — 결과에 따라 말투를 바꾼다 */
@@ -245,23 +247,42 @@ export function storySvg(a: SajuAnalysis, d: StoryData, cast: Cast, site: string
   return `${svgOpen(W, 1920, fonts)}\n${g.o.join('\n')}\n</svg>`;
 }
 
-/** 카카오톡 메시지 사진 (정사각) */
-export function squareSvg(d: StoryData, cast: Cast, site: string, fonts = ''): string {
+/**
+ * 공유 카드(정사각)의 색 — 인스타그램 홍보물과 같은 결: 짙은 남색 바탕에 금색 큰 글자, 아래는 밝은 종이색에 굵은 검은 제목과 붉은 한 줄.
+ * 사이트 화면의 색 규칙(송연록 하나)과는 따로, 밖으로 나가는 카드에만 쓴다.
+ */
+export const CARD = { night: '#15171f', gold: '#f2c14e', red: '#cc4a33', cream: '#faf8f3', ink: '#15171f', dim: '#c9ccd6', sub: '#6f717a' };
+
+/** 카드 위쪽 남색 칸의 공통 틀 — 왼쪽 위 한 줄, 오른쪽 위 明鏡 낙관, 아래 종이색 칸과 맨 아래 주소 */
+export function cardFrame(g: Draw, W: number, split: number, label: string, site: string) {
+  const P = 70;
+  g.raw(`<rect width="${W}" height="${W}" fill="${CARD.cream}"/><rect width="${W}" height="${split}" fill="${CARD.night}"/>`);
+  g.text(P, 104, label, 30, CARD.dim, { w: 500, ls: 2 });
+  g.raw(`<rect x="${W - P - 64}" y="56" width="64" height="64" rx="8" fill="${CARD.red}"/>`);
+  g.text(W - P - 32, 86, '明', 24, '#ffffff', { w: 700, serif: true, anchor: 'middle' });
+  g.text(W - P - 32, 112, '鏡', 24, '#ffffff', { w: 700, serif: true, anchor: 'middle' });
+  g.text(P, W - 56, '명경사주', 28, CARD.sub, { w: 700 });
+  g.text(W - P, W - 56, site, 28, CARD.sub, { anchor: 'end' });
+}
+
+/** 카카오톡 메시지 사진 (정사각) — 위에는 내 일주를 금색 큰 글자로, 아래에는 명경이가 본 한 줄 */
+export function squareSvg(d: StoryData, _cast: Cast, site: string, fonts = ''): string {
   const W = 1080;
   const P = 70;
+  const split = 620;
   const g = new Draw();
-  comicPanel(g, cast, P, P, W - P * 2, 520, BUBBLE);
-  let y = P + 520 + 90;
-  g.text(P, y, d.name ? `명경이가 본 ${d.name}님` : '명경이가 본 나', 30, C.accent, { w: 700 });
-  y += 82;
+  cardFrame(g, W, split, '명경사주 · 좋은 말만 하지 않는 사주', site);
+  g.text(W / 2, 420, d.ilju?.hanja ?? '明鏡', 290, CARD.gold, { w: 700, serif: true, anchor: 'middle' });
+  g.text(W / 2, 530, d.ilju ? `${d.ilju.ko}일주` : '맑은 거울처럼 있는 그대로', 40, '#ffffff', { w: 700, anchor: 'middle' });
+  let y = split + 92;
+  g.text(P, y, d.name ? `명경이가 본 ${d.name}님` : '명경이가 본 나', 32, CARD.red, { w: 800 });
+  y += 88;
   for (const l of wrapBalanced(d.headline, 62, W - P * 2, 2)) {
-    g.text(P, y, l, 62, C.ink, { w: 700, serif: true });
-    y += 82;
+    g.text(P, y, l, 60, CARD.ink, { w: 800 });
+    y += 80;
   }
   const short = mbtiShort(d);
-  if (short) g.text(P, y + 6, short, 30, C.ink, { w: 700 });
-  g.text(P, W - P, '명경사주', 32, C.accent, { w: 700, serif: true });
-  g.text(W - P, W - P, site, 26, C.sub, { anchor: 'end' });
+  if (short) g.text(P, y - 6, short, 30, CARD.sub, { w: 600 });
   return `${svgOpen(W, W, fonts)}\n${g.o.join('\n')}\n</svg>`;
 }
 

@@ -11,7 +11,7 @@ import type { Actor, Face, Fx, Pose } from '../comic/types.ts';
 import { STEMS, type SajuAnalysis } from '../engine/index.ts';
 import { svgStringToPng } from '../lib/svgImage.ts';
 import type { CompatReport } from '../report/compat.ts';
-import { C, Draw, embeddedFonts, ShareButtons, siteLabel, svgOpen, type ShareKit } from './StoryShare.tsx';
+import { C, CARD, cardFrame, Draw, embeddedFonts, ShareButtons, siteLabel, svgOpen, type ShareKit } from './StoryShare.tsx';
 
 interface CoupleCast {
   me: string;
@@ -191,18 +191,29 @@ export function coupleStorySvg(d: CoupleData, cast: CoupleCast, site: string, fo
   return `${svgOpen(W, 1920, fonts)}\n${g.o.join('\n')}\n</svg>`;
 }
 
-export function coupleSquareSvg(d: CoupleData, cast: CoupleCast, site: string, fonts = ''): string {
+/** 카카오톡 메시지 사진 (정사각) — 위에는 점수를 금색 큰 숫자로, 아래에는 두 사람 사이를 한 줄로 */
+export function coupleSquareSvg(d: CoupleData, _cast: CoupleCast, site: string, fonts = ''): string {
   const W = 1080;
   const P = 70;
+  const split = 640;
   const g = new Draw();
-  couplePanel(g, cast, P, P, W - P * 2, 470, d.score);
-  let y = P + 470 + 76;
-  g.text(P, y, namesLine(d), 30, C.accent, { w: 800 });
-  y += 128;
-  y += scoreBlock(g, d, P, y, W - P * 2, 128) + 62;
-  g.text(P, y, NOTE_SHORT, 26, C.sub, { w: 600 });
-  g.text(P, W - P, '명경사주', 32, C.accent, { w: 700, serif: true });
-  g.text(W - P, W - P, site, 26, C.sub, { anchor: 'end' });
+  cardFrame(g, W, split, `명경사주 · ${d.relation} 궁합`, site);
+  const num = String(d.score);
+  // 명조 숫자 폭은 글자 크기의 0.55배쯤 — 숫자와 '점'을 함께 가운데에 둔다
+  const nw = num.length * 280 * 0.56;
+  const x0 = (W - nw - 80) / 2;
+  g.text(x0, 410, num, 280, CARD.gold, { w: 700, serif: true });
+  g.text(x0 + nw + 12, 410, '점', 64, '#ffffff', { w: 700 });
+  g.text(W / 2, 500, namesLine(d), 40, '#ffffff', { w: 700, anchor: 'middle' });
+  g.text(W / 2, 568, d.tier, 34, CARD.gold, { w: 800, anchor: 'middle' });
+  let y = split + 88;
+  g.text(P, y, '명경이가 본 두 사람', 32, CARD.red, { w: 800 });
+  y += 84;
+  for (const l of wrapBalanced(d.headline, 54, W - P * 2, 2)) {
+    g.text(P, y, l, 52, CARD.ink, { w: 800 });
+    y += 70;
+  }
+  g.text(P, y, NOTE_SHORT, 26, CARD.sub, { w: 600 });
   return `${svgOpen(W, W, fonts)}\n${g.o.join('\n')}\n</svg>`;
 }
 

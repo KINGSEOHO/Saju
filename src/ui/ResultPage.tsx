@@ -541,6 +541,7 @@ export default function Result({ input }: { input: BirthInput }) {
     inner: cross.card.inner,
     mbti: cross.mbti ? { type: cross.mbti.type, nick: cross.mbti.profile.nick, letters: cross.mbti.axes.map((v) => ({ user: v.user ?? '', saju: v.saju.lean, verdict: v.verdict })) } : null,
     sajuLetters: AXES.map((k) => lean[k].lean),
+    ilju: { hanja: pillarHanja(p.day), ko: `${STEMS[p.day.stem].ko}${BRANCHES[p.day.branch].ko}` },
   };
   const born = `${input.calendar === 'lunar' ? `음력 ${p.lunarDate.year}년 ${p.lunarDate.leap ? '윤' : ''}${p.lunarDate.month}월 ${p.lunarDate.day}일` : `양력 ${p.solarDate.year}년 ${p.solarDate.month}월 ${p.solarDate.day}일`}${
     p.timeKnown ? ` ${String(input.hour).padStart(2, '0')}:${String(input.minute ?? 0).padStart(2, '0')}` : ' · 시간 모름'
