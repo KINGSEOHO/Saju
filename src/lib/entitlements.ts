@@ -75,15 +75,32 @@ export const PAID_CONCERNS: ConcernId[] = CONCERNS.filter((c) => c.id !== 'match
 /** 한 번 사면 계속 열려 있는 고민 4개 */
 export const CORE_CONCERNS: ConcernId[] = PAID_CONCERNS.filter((c) => c !== 'year');
 
-/** FNV-1a — 생년월일을 그대로 남기지 않으려는 짧은 구분값 */
-function hash(s: string): string {
+/** FNV-1a (32비트) */
+function hash32(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return (h >>> 0).toString(36);
+  return h >>> 0;
 }
+/**
+ * 구분값 — 32비트 값을 256칸(k00~kff) 가운데 하나로 접는다. 칸마다 200년 동안의 날짜가 230~330개씩 들어가
+ * 이 값으로는 생일을 알아낼 수 없다. 대신 한 구매 코드 안에서 다른 사람과 칸이 겹치면(256분의 1) 그 사람 것도 열려 보인다.
+ */
+const bucket = (h: number) => `k${((h ^ (h >>> 8) ^ (h >>> 16) ^ (h >>> 24)) & 0xff).toString(16).padStart(2, '0')}`;
+const SHORT = /^k[0-9a-f]{2}$/;
+/**
+ * 2026-12-15 전에는 32비트 값(36진수 글자)을 그대로 남겼다 — 그 값으로는 날짜를 모두 대입해 생일을 되찾을 수 있었다.
+ * 예전 기록·예전 화면이 보낸 값도 같은 칸으로 읽는다.
+ */
+export function shortKey(t: string): string {
+  if (SHORT.test(t)) return t;
+  const h = parseInt(t, 36);
+  return /^[0-9a-z]{1,7}$/.test(t) && h <= 0xffffffff ? bucket(h) : t;
+}
+/** 구매 기록의 대상(내 사주, 또는 궁합·재회의 '내 사주>상대')을 짧은 값으로 */
+export const shortTarget = (t: string) => t.split('>').map(shortKey).join('>');
 /** 사주 풀이 결과에서 쓰는 것은 양력 생일뿐 (음력으로 넣었으면 바꾼 날짜) */
 interface Born {
   pillars: { solarDate: { year: number; month: number; day: number } };
@@ -93,8 +110,8 @@ const dayOf = ({ pillars: { solarDate: d } }: Born) => `${d.year}-${d.month}-${d
  * 어느 사람의 것인지 — 양력 생일로만 정한다. 시간을 알게 돼 다시 넣거나, 태어난 곳·음력 입력·성별을 고쳐 넣어도
  * 같은 사람이면 같은 값이라서 이미 산 것을 또 결제하는 일이 없다. 생일이 같은 다른 사람과 겹칠 일은 드물어 받아들인다.
  */
-export const sajuKey = (a: Born) => hash(dayOf(a));
-export const partnerKey = (a: Born) => hash(`p|${dayOf(a)}`);
+export const sajuKey = (a: Born) => bucket(hash32(dayOf(a)));
+export const partnerKey = (a: Born) => bucket(hash32(`p|${dayOf(a)}`));
 const pairOf = (saju: string, pk: string) => `${saju}>${pk}`;
 /** 셈에 넣는 돈 — 낸 돈에서 돌려준 돈을 뺀다 */
 const netOf = (p: Purchase) => p.amount - (p.refunded ?? 0);
@@ -108,16 +125,17 @@ const DEFAULT_SEASON: SeasonKey = { year: 0, title: '올해 운세' };
  */
 export function entOf(list: Purchase[], saju: string, season: SeasonKey = DEFAULT_SEASON, prices = PRICES): Ent {
   const e: Ent = { season, paid: [], frees: [], years: [], all: false, spent: 0, partners: [], first: !list.some((p) => p.amount > 0), cards: false };
+  const me = shortKey(saju);
   for (const p of list) {
+    const [s, pk] = shortTarget(p.target).split('>');
     // 돈을 낸 기록(돌려준 돈을 빼고도 남은 것)이 이 사주의 것이면 카드도 열린다 — 궁합·재회는 '내 사주>상대'
-    if (netOf(p) > 0 && p.target.split('>')[0] === saju) e.cards = true;
+    if (netOf(p) > 0 && s === me) e.cards = true;
     if (p.item === 'cards') continue;
     if (p.item === 'match') {
-      const [s, pk] = p.target.split('>');
-      if (s === saju) e.partners.push(pk);
+      if (s === me && pk) e.partners.push(pk);
       continue;
     }
-    if (p.target !== saju) continue;
+    if (s !== me) continue;
     if (p.kind === 'free') {
       e.frees.push(p.item);
       continue;
@@ -147,7 +165,7 @@ export function entOf(list: Purchase[], saju: string, season: SeasonKey = DEFAUL
 
 export const isOpen = (e: Ent, id: ConcernId) =>
   id === 'year' ? e.years.includes(e.season.year) || e.frees.includes('year') : e.all || e.paid.includes(id) || e.frees.includes(id);
-export const partnerOpen = (e: Ent, pk: string) => e.partners.includes(pk);
+export const partnerOpen = (e: Ent, pk: string) => e.partners.includes(shortKey(pk));
 
 export interface Offer {
   kind: PurchaseKind;

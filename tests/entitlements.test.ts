@@ -14,6 +14,8 @@ import {
   partnerOpen,
   purchaseOf,
   sajuKey,
+  shortKey,
+  shortTarget,
   type Purchase,
   type SeasonKey,
 } from '../src/lib/entitlements.ts';
@@ -189,6 +191,52 @@ describe('중복 결제 막기', () => {
     expect(key({ day: 18 })).not.toBe(me);
     // 상대 값은 내 값과 섞이지 않는다
     expect(partnerKey(analyze(base, NOW))).not.toBe(me);
+  });
+
+  it('서버에 남는 구분값으로는 생일을 알아낼 수 없다 — 값 하나에 날짜가 수백 개', () => {
+    const born = (y: number, m: number, d: number) => ({ pillars: { solarDate: { year: y, month: m, day: d } } });
+    const mine = new Map<string, number>();
+    const theirs = new Map<string, number>();
+    for (let t = Date.UTC(1900, 0, 1); t <= Date.UTC(2100, 11, 31); t += 86400000) {
+      const d = new Date(t);
+      const b = born(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+      const k = sajuKey(b);
+      const pk = partnerKey(b);
+      expect(k).toMatch(/^k[0-9a-f]{2}$/);
+      mine.set(k, (mine.get(k) ?? 0) + 1);
+      theirs.set(pk, (theirs.get(pk) ?? 0) + 1);
+    }
+    expect(mine.size).toBe(256);
+    expect(Math.min(...mine.values())).toBeGreaterThan(200);
+    expect(Math.min(...theirs.values())).toBeGreaterThan(200);
+  });
+
+  it('예전(긴 값)으로 산 기록도 그대로 열린다 — 예전 화면이 보낸 값도 같은 칸으로 읽는다', () => {
+    // 2026-12-15 전 sajuKey: 생일 글자의 FNV-1a 32비트 값을 36진수로
+    const fnv = (str: string) => {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(36);
+    };
+    const me = key({});
+    const old = fnv('1992-5-17');
+    const oldPartner = fnv('p|1990-1-2');
+    expect(shortKey(old)).toBe(me);
+    expect(shortKey(me)).toBe(me);
+    const list: Purchase[] = [
+      { kind: 'one', item: 'career', target: old, amount: PRICES.concern, at: 1 },
+      { kind: 'partner', item: 'match', target: `${old}>${oldPartner}`, amount: PRICES.partner, at: 2 },
+    ];
+    const e = entOf(list, me, Y27);
+    expect(isOpen(e, 'career')).toBe(true);
+    expect(e.cards).toBe(true);
+    expect(partnerOpen(e, partnerKey({ pillars: { solarDate: { year: 1990, month: 1, day: 2 } } }))).toBe(true);
+    expect(shortTarget(`${old}>${oldPartner}`)).toMatch(/^k[0-9a-f]{2}>k[0-9a-f]{2}$/);
+    // 예전 화면이 긴 값으로 다시 사려 해도 이미 열린 것으로 본다
+    expect(checkPurchase(list, { kind: 'one', item: 'career', target: old, amount: PRICES.concern, at: 0 }, Y27)).toBe('owned');
   });
 
   it('결제 직전 확인 — 이미 열렸으면 owned, 화면에 남은 옛 값이면 price', () => {

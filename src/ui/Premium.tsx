@@ -291,8 +291,8 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
             <span>
-              <b className="text-ink">(필수)</b> 개인정보 처리에 동의해요. 구매 기록({TOSS ? '토스 주문 번호' : '구매 코드'} · 상품 · 금액 · {TOSS ? '' : '결제 번호 · '}생일로 만든 사주 구분값)을 결제
-              확인과 다시 보기를 위해 5년 보관해요.
+              <b className="text-ink">(필수)</b> 개인정보 처리에 동의해요. 구매 기록({TOSS ? '토스 주문 번호' : '구매 코드'} · 상품 · 금액 · {TOSS ? '' : '결제 번호 · '}생일로 만든 짧은 사주 구분값,
+              궁합·재회는 상대 구분값도)을 결제 확인과 다시 보기를 위해 5년 보관해요.
               {needEmail ? ' 위 이름·휴대폰 번호·이메일은 결제대행사에만 넘기고, 결제대행사가 전자상거래법에 따라 5년 보관해요.' : ''} 이름·생년월일은 보내지 않아요. 동의하지 않으면 결제할 수 없어요(
               <a href="#/privacy" {...BLANK} className="underline">
                 개인정보처리방침

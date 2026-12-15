@@ -197,7 +197,9 @@ function PartnerForm({ a, p, update, onSubmit }: { a: SajuAnalysis; p: PartnerDr
           </Field>
         )}
       </div>
-      <p className="mt-8 text-cap text-sub">상대 정보는 이 기기 안에서만 계산해요. 서버로 보내지 않고, 결과 링크에도 담기지 않아요.</p>
+      <p className="mt-8 text-cap text-sub">
+        상대 정보는 이 기기 안에서만 계산해요. 서버로 보내지 않고, 결과 링크에도 담기지 않아요. 상대와의 리포트를 사면 같은 상대인지 알아볼 짧은 구분값(생일을 알아낼 수 없는 값)만 구매 기록에 남아요.
+      </p>
       <button type="submit" className="btn-primary mt-4 w-full" disabled={!valid}>
         {p.relation === 'ex' ? '재회 흐름 보기' : '궁합 보기'}
       </button>

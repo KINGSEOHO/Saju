@@ -12,7 +12,7 @@
  */
 import { TOSS_SKU } from '../config/toss.ts';
 import { demoApi, type AccountApi, type PayResult } from './account.ts';
-import { checkPurchase, type Purchase } from './entitlements.ts';
+import { checkPurchase, shortTarget, type Purchase } from './entitlements.ts';
 import { STORAGE } from './storageKeys.ts';
 import { tossErrorCode, tossSdk } from './toss.ts';
 
@@ -44,7 +44,7 @@ const writeWaiting = (list: Waiting[]) => {
     /* 저장이 안 되면 이번 화면에서만 */
   }
 };
-const same = (a: Purchase, b: Purchase) => a.kind === b.kind && a.item === b.item && a.target === b.target;
+const same = (a: Purchase, b: Purchase) => a.kind === b.kind && a.item === b.item && shortTarget(a.target) === shortTarget(b.target);
 const dropWaiting = (p: Purchase) => writeWaiting(readWaiting().filter((w) => !same(w.purchase, p)));
 
 /** 이미 지급한 주문 번호 — 같은 주문을 두 번 지급하지 않게 */

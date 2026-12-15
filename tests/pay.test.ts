@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PRICES, PROMO, promoPrice } from '../src/config/plans.ts';
-import type { Purchase, SeasonKey } from '../src/lib/entitlements.ts';
+import { shortTarget, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
 import {
   claimGift,
   cleanPurchase,
@@ -382,6 +382,21 @@ describe('구매 코드 합치기 — 겹쳐 낸 돈은 그 결제를 부분 취
 });
 
 describe('결제 확인 — 중간에 멈추거나 늦게 와도 돈과 기록이 어긋나지 않는다', () => {
+  it('예전 화면이 긴 구분값을 보내도 서버에는 짧은 값으로 남는다 (궁합 상대 값도)', async () => {
+    const { store, orders } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const pair: Purchase = { kind: 'partner', item: 'match', target: '1okfftu>12gbdwj', amount: PRICES.partner, at: 0 };
+    const prep = await prepare(store, { code: a, purchase: pair, season: Y27 }, NOW);
+    expect(prep.ok).toBe(true);
+    expect(orders.get(prep.paymentId as string)?.purchase.target).toMatch(/^k[0-9a-f]{2}>k[0-9a-f]{2}$/);
+    // 고치기 전에 만든 주문(긴 값)도 기록할 때 짧게
+    orders.get(prep.paymentId as string)!.purchase.target = '1okfftu>12gbdwj';
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: PRICES.partner, currency: 'KRW' });
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toMatchObject({ ok: true });
+    expect(((await listPurchases(store, a)).purchases as Purchase[])[0].target).toBe(shortTarget('1okfftu>12gbdwj'));
+  });
+
   it('결제창을 연 사이 코드를 합쳤으면 지금 코드에 기록한다', async () => {
     const { store } = memStore();
     const g = fakeGateway();
@@ -472,7 +487,8 @@ describe('무료 코드 — 한 번 쓰면 끝, 3,900원짜리 고민 리포트 
     const { store, code } = await setup();
     expect(await useCoupon(store, { code, coupon: 'free-ab2c-3def', item: 'career', target: S }, NOW)).toEqual({ ok: true, code });
     const list = (await listPurchases(store, code)).purchases as StoredPurchase[];
-    expect(list).toEqual([{ kind: 'free', item: 'career', target: S, amount: 0, at: NOW }]);
+    // 서버에는 짧은 구분값(256칸)으로 남는다
+    expect(list).toEqual([{ kind: 'free', item: 'career', target: shortTarget(S), amount: 0, at: NOW }]);
     // 다른 계정이 같은 코드를 넣어도 안 된다
     const other = await newAccount(store);
     expect(await useCoupon(store, { code: other, coupon: 'FREE-AB2C-3DEF', item: 'love', target: 'zzz' }, NOW)).toEqual({ ok: false, reason: 'coupon_used' });

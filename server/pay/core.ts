@@ -11,7 +11,7 @@
  *
  * 기록에는 '구매 코드 · 산 항목 · 사주 구분값(생일로 만든 짧은 암호값) · 금액 · 결제 번호 · 언제'만 남는다.
  */
-import { checkPurchase, overpaid, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
+import { checkPurchase, overpaid, shortTarget, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
 import { CONCERNS } from '../../src/report/concernList.ts';
 import { newCode, normalizeCode, secureRandom } from '../../src/lib/code.ts';
 import { normalizePromo, OFFER_RULES, PRICES } from '../../src/config/plans.ts';
@@ -117,7 +117,8 @@ export function cleanPurchase(raw: unknown): Purchase | null {
   // 할인 코드는 아는 코드일 때만 받는다 (모르는 글자가 오면 주문을 만들지 않는다)
   const promo = p.promo === undefined ? undefined : typeof p.promo === 'string' ? normalizePromo(p.promo) : null;
   if (promo === null) return null;
-  return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: p.target, amount: p.amount, at: 0, ...(year ? { year } : {}), ...(promo ? { promo } : {}) };
+  // 사주 구분값은 짧은 값(256칸)으로만 남긴다 — 예전 화면이 보낸 긴 값도 바꿔서 (생일을 되찾지 못하게)
+  return { kind: p.kind as Purchase['kind'], item: p.item as Purchase['item'], target: shortTarget(p.target), amount: p.amount, at: 0, ...(year ? { year } : {}), ...(promo ? { promo } : {}) };
 }
 
 /** 합친 코드를 따라가는 최대 단계 — 일부러 길게 이어 붙여 조회를 늘리지 못하게 */
@@ -261,7 +262,7 @@ async function settle(store: Store, gw: Gateway, order: Order, code: string, pay
   // 결제창을 연 사이 다른 기기에서 먼저 산 것이 있으면 겹친 결제다 — 기록하지 않고 돌려준다
   const check = checkPurchase(list, order.purchase, order.season, PRICES, OFFER_RULES, order.at);
   if (check !== 'ok') return refundAll('이미 열린 리포트라 자동 취소', check);
-  await store.addPurchase(code, { ...order.purchase, at: now, paymentId });
+  await store.addPurchase(code, { ...order.purchase, target: shortTarget(order.purchase.target), at: now, paymentId });
   await store.setOrderStatus(paymentId, 'paid');
   return { ok: true, code, ...(await bundleGift(store, order, code)) };
 }
@@ -327,7 +328,7 @@ export async function useCoupon(store: Store, body: { code?: unknown; coupon?: u
   const coupon = typeof body.coupon === 'string' ? normalizeCoupon(body.coupon) : null;
   if (!coupon) return { ok: false, reason: 'coupon' };
   const item = typeof body.item === 'string' && COUPON_ITEMS.has(body.item) ? (body.item as Purchase['item']) : null;
-  const target = typeof body.target === 'string' && /^[0-9a-z]{1,40}$/.test(body.target) ? body.target : null;
+  const target = typeof body.target === 'string' && /^[0-9a-z]{1,40}$/.test(body.target) ? shortTarget(body.target) : null;
   if (!item || !target) return { ok: false, reason: 'bad' };
   const code = await resolve(store, own);
   // 이미 열린 리포트면 코드를 아껴 둔다

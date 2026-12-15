@@ -15,7 +15,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { ConcernId } from '../report/concernList.ts';
-import { checkPurchase, overpaid, type Purchase, type SeasonKey } from './entitlements.ts';
+import { checkPurchase, overpaid, shortTarget, type Purchase, type SeasonKey } from './entitlements.ts';
 import { newCode, normalizeCode } from './code.ts';
 import { STORAGE } from './storageKeys.ts';
 import { PAY_LIVE } from '../config/backend.ts';
@@ -163,7 +163,7 @@ export const demoApi: AccountApi & { record(p: Purchase): Promise<void> } = {
     if (c !== 'FREETESTTEST' || used.includes(c)) return { ok: false, reason: 'coupon' };
     const code = mine();
     const all = read<Record<string, Purchase[]>>(STORE, {});
-    if ((all[code] ?? []).some((p) => p.item === item && p.target === target)) return { ok: false, reason: 'owned' };
+    if ((all[code] ?? []).some((p) => p.item === item && shortTarget(p.target) === shortTarget(target))) return { ok: false, reason: 'owned' };
     write(STORE, { ...all, [code]: [...(all[code] ?? []), { kind: 'free', item, target, amount: 0, at: Date.now() }] });
     write(COUPON_USED, [...used, c]);
     return { ok: true, code };
