@@ -1,6 +1,7 @@
 /** 결과 화면 — 사주 계산·풀이 엔진과 함께 따로 불러온다 (첫 화면을 가볍게) */
 import { TOSS } from '../config/toss.ts';
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { takeGoMatch } from '../lib/goMatch.ts';
 import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, TRIM_FREE } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
 import { entOf, sajuKey } from '../lib/entitlements.ts';
@@ -390,6 +391,25 @@ export default function Result({ input }: { input: BirthInput }) {
     };
   }, []);
 
+  // 궁합 전용 주소(?go=match)로 들어왔으면 궁합·재회 칸을 펼쳐 둔다 ('계산하는 중' 화면이 끝나면 그 자리로 간다)
+  useEffect(() => {
+    if (!takeGoMatch()) return;
+    setTab('concern');
+    setOpen('match');
+    // 화면이 다 그려진 뒤에 그 자리로 옮긴다 (바로 옮기면 아직 자리가 잡히지 않았다)
+    window.setTimeout(() => setJump({ id: 'match', n: Date.now() }), 600);
+  }, []);
+  // 풀이 창 안(카드 잠금 상자 등)에서 '궁합부터 볼래요'를 누르면 그 고민 칸으로 옮긴다
+  const openRef = useRef<(id: RowId) => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (CONCERNS.some((c) => c.id === id)) openRef.current(id as ConcernId);
+    };
+    window.addEventListener('mg-open-concern', on);
+    return () => window.removeEventListener('mg-open-concern', on);
+  }, []);
+
   useEffect(() => {
     // 사주 값(일간 등)은 보내지 않는다 (2026-11-30부터)
     if (!('a' in result)) return;
@@ -421,7 +441,7 @@ export default function Result({ input }: { input: BirthInput }) {
     // 위에 펼쳐 둔 긴 풀이가 접히면 거리가 멀어지므로, 멀 때는 바로 옮긴다
     const far = Math.abs(top - window.scrollY) > window.innerHeight * 1.5;
     window.scrollTo({ top, behavior: far ? 'auto' : scrollMotion() });
-  }, [jump]);
+  }, [jump, intro]);
 
   if ('error' in result || !report || !cross) {
     return (
@@ -461,6 +481,7 @@ export default function Result({ input }: { input: BirthInput }) {
     if (popSheetState()) window.addEventListener('popstate', () => requestAnimationFrame(go), { once: true });
     else go();
   };
+  openRef.current = openSection;
   // 탭을 바꾸면 탭 줄이 화면 위에 오도록 (이미 위에 있으면 그대로)
   const pickTab = (t: Tab) => {
     setTab(t);
@@ -550,6 +571,10 @@ export default function Result({ input }: { input: BirthInput }) {
           이 결론의 근거 보기
         </button>
       </section>
+      {/* 궁합·재회로 가는 지름길 — 광고로 온 결제의 절반 이상이 궁합이라 결론 바로 아래에 둔다 */}
+      <button type="button" className="btn-secondary no-print mt-4 w-full" onClick={() => openSection('match')} data-go-match>
+        상대 생일 넣고 궁합 보기
+      </button>
 
       {seasonOf(a).newYear && <NewYearHook year={seasonOf(a).year} onGo={() => openSection('year')} />}
 

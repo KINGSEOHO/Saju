@@ -13,6 +13,7 @@ import { MBTI_LIST } from '../report/mbti.ts';
 import { BackIcon, BottomBar } from './common.tsx';
 import { JobPicker } from './JobPicker.tsx';
 import { markFreshResult } from '../lib/freshResult.ts';
+import { goMatchWanted } from '../lib/goMatch.ts';
 
 export const FLOW_STEPS = 5;
 
@@ -210,6 +211,11 @@ export function BirthFlow({ step }: { step: number }) {
       </div>
 
       <div className="wrap pb-36">
+        {step === 1 && goMatchWanted() && (
+          <p className="mt-6 rounded-xl border border-paper-edge bg-paper px-4 py-3 text-label text-ink-2" data-go-match-note>
+            궁합은 두 사람의 사주를 나란히 놓고 봐요. 먼저 내 생일을 넣으면, 바로 다음에 상대 생일을 넣는 칸이 열려요.
+          </p>
+        )}
         {step === 1 && (
           <Question title="언제 태어났나요?" sub="출생신고서에 적힌 날짜 그대로 적어 주세요.">
             <div className="seg" role="radiogroup" aria-label="달력">

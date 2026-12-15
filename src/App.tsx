@@ -10,6 +10,7 @@ import { STORAGE } from './lib/storageKeys.ts';
 import { TEXT_SIZES, loadTextSize, saveTextSize } from './lib/textSize.ts';
 import { Admin } from './ui/Admin.tsx';
 import { BirthFlow, FLOW_STEPS, goToStep } from './ui/BirthForm.tsx';
+import { goMatchWanted } from './lib/goMatch.ts';
 import { BottomBar } from './ui/common.tsx';
 import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 import { Faq } from './ui/Faq.tsx';
@@ -114,6 +115,8 @@ export default function App() {
     flushQueue();
     // 단계별 측정의 첫 단계 — 관리 화면으로 들어온 것은 세지 않는다 (한 번 방문에 한 번)
     if (parseRoute().name !== 'admin') track('visit');
+    // 궁합 전용 주소(?go=match)로 첫 화면에 들어왔으면 곧바로 내 생일 입력으로
+    if (parseRoute().name === 'home' && goMatchWanted()) goToStep(1);
     return () => window.removeEventListener('hashchange', on);
   }, []);
 

@@ -24,6 +24,7 @@ import { applyPromo, notePromoUsed, promoOn } from '../lib/promo.ts';
 import { PROMO, promoLive } from '../config/plans.ts';
 import { track, type FunnelMeta } from '../lib/funnel.ts';
 import { STORAGE } from '../lib/storageKeys.ts';
+import { shareKakao } from '../lib/kakao.ts';
 import { Veil } from './common.tsx';
 import type { ConcernId } from '../report/concernList.ts';
 
@@ -129,6 +130,29 @@ function previewLocked(): boolean {
 
 /** 결제 확인에서 먼저 보여 주는 결제수단 수 (카드 · 카카오페이 · 네이버페이) */
 const MAIN_METHODS = 4;
+
+/**
+ * 지금 결제하지 않는 사람을 위한 길 — 사이트 주소를 카카오톡(나와의 채팅·친구)으로 보내 두고 나중에 다시 들어오게 한다.
+ * 링크에는 이름·생년월일을 넣지 않는다 (첫 화면 주소만).
+ */
+function KeepLater() {
+  const [msg, setMsg] = useState('');
+  if (TOSS) return null;
+  const keep = async () => {
+    const r = await shareKakao({ title: '명경사주 — 내 풀이 이어 보기', description: '보던 사주 풀이를 나중에 이어 보려고 보내 둔 링크예요.', campaign: 'keep', button: '이어 보기' });
+    setMsg(r === 'copied' ? '링크를 복사했어요. 카카오톡 ‘나와의 채팅’에 붙여 넣어 두세요.' : r === 'failed' ? '보내지 못했어요. 주소창의 주소를 직접 보내 주세요.' : '');
+  };
+  return (
+    <div className="text-center" data-keep-later>
+      <button type="button" className="link tap text-label" onClick={keep}>
+        카톡으로 보내 두고 나중에 이어 보기
+      </button>
+      <p className="mt-1 text-cap text-sub" aria-live="polite">
+        {msg || '링크에 생일은 넣지 않아요. 다른 앱에서 열면 생일을 한 번 더 넣어 주세요.'}
+      </p>
+    </div>
+  );
+}
 
 /** 단계 번호 — 결제 확인을 '1 결제수단 → 2 구매자 정보 → 3 동의'로 읽히게 */
 function StepNo({ n }: { n: number }) {
@@ -770,6 +794,11 @@ export function Premium({
                   결제하면 바로 열려요 · 고민 리포트를 사면 함께 열려요
                 </p>
                 <p className="mt-1 text-cap leading-relaxed text-sub">결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요</p>
+                {/* 두 번째 길 — 궁합·재회를 사면 카드도 함께 열린다 (lib/entitlements.ts의 cards) */}
+                <button type="button" className="link tap mt-4 text-label" onClick={() => window.dispatchEvent(new CustomEvent('mg-open-concern', { detail: 'match' }))} data-cards-to-match>
+                  카드 대신 궁합부터 볼래요 (궁합을 사면 카드도 함께 열려요)
+                </button>
+                <KeepLater />
               </>
             ) : (
               <p className="mt-2 text-label text-sub">결제는 준비 중이에요. 조금만 기다려 주세요.</p>
@@ -865,6 +894,7 @@ export function Premium({
                 <p className="text-center text-cap leading-relaxed text-sub" data-pay-facts>
                   결제하면 이 자리에서 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
                 </p>
+                <KeepLater />
                 {redeem && (
                   <Redeem
                     onPromo={promoDone}

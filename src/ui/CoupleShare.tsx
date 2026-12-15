@@ -256,15 +256,18 @@ export function CoupleShare({ a, b, r, relation }: { a: SajuAnalysis; b: SajuAna
     kakao: {
       title: `${d.me && d.you ? `${d.me} × ${d.you} ` : '우리 '}궁합 ${d.score}점 · ${d.tier}`,
       description: '점수는 참고만! 두 사람 궁합, 명경이가 솔직하게 봐 드려요',
+      campaign: 'match',
+      button: '우리 궁합 나도 보기',
     },
+    kakaoFirst: '상대에게 결과 보내기',
   };
   return (
     <section className="no-print mt-14" aria-labelledby="couple-share">
       <CoupleArt a={a} b={b} score={r.score} refEl={castRef} />
       <h4 id="couple-share" className="text-title2 text-ink">
-        우리 궁합 자랑하기
+        상대에게도 보여 주세요
       </h4>
-      <p className="mt-1 text-label text-sub">두 사람의 궁합을 한 장으로 만들어 드려요. 생년월일은 넣지 않아요.</p>
+      <p className="mt-1 text-label text-sub">두 사람의 궁합을 한 장으로 만들어 카카오톡으로 보내 드려요. 생년월일은 넣지 않아요.</p>
       <ShareButtons kit={kit} />
     </section>
   );

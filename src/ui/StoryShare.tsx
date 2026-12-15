@@ -311,7 +311,9 @@ export interface ShareKit {
   file: string;
   /** 사진을 띄울 때 제목 */
   title: string;
-  kakao: { title: string; description: string };
+  kakao: { title: string; description: string; campaign?: string; button?: string };
+  /** 카카오톡으로 보내기를 맨 위 큰 버튼으로 (궁합 결과 — 상대에게 보내기) */
+  kakaoFirst?: string;
 }
 
 /** 인스타그램 스토리 · 카카오톡 · 사진 저장 버튼 묶음 */
@@ -415,14 +417,21 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
   return (
     <>
       <div className="mt-5 space-y-2">
-        <button type="button" className="btn-primary w-full" onClick={insta} disabled={!!busy}>
+        {kit.kakaoFirst && (
+          <button type="button" className="btn-primary w-full" onClick={kakao} disabled={!!busy} data-share-partner>
+            {busy === 'kakao' ? '만드는 중…' : kit.kakaoFirst}
+          </button>
+        )}
+        <button type="button" className={`${kit.kakaoFirst ? 'btn-secondary' : 'btn-primary'} w-full`} onClick={insta} disabled={!!busy}>
           {busy === 'insta' ? '만드는 중…' : '인스타그램 스토리에 올리기'}
         </button>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn-secondary" onClick={kakao} disabled={!!busy}>
-            {busy === 'kakao' ? '만드는 중…' : '카카오톡 공유'}
-          </button>
-          <button type="button" className="btn-secondary" onClick={save} disabled={!!busy}>
+        <div className={kit.kakaoFirst ? '' : 'grid grid-cols-2 gap-2'}>
+          {!kit.kakaoFirst && (
+            <button type="button" className="btn-secondary" onClick={kakao} disabled={!!busy}>
+              {busy === 'kakao' ? '만드는 중…' : '카카오톡 공유'}
+            </button>
+          )}
+          <button type="button" className={`btn-secondary ${kit.kakaoFirst ? 'w-full' : ''}`} onClick={save} disabled={!!busy}>
             {busy === 'save' ? '만드는 중…' : '사진으로 저장'}
           </button>
         </div>

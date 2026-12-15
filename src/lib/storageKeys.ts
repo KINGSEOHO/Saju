@@ -31,6 +31,8 @@ export const STORAGE = {
   demoCoupons: 'mg_demo_coupons',
   /** 휴대폰에서 이름만 넣고 결제하다 결제사가 받아 주지 않았을 때 — 이번 탭에서는 휴대폰 번호·이메일 칸도 보여 준다 (sessionStorage) */
   payFull: 'mg_pay_full_v1',
+  /** 궁합 전용 주소(?go=match)로 들어온 방문 표시 — 결과 화면이 궁합 칸을 펼치고 지운다 (sessionStorage) */
+  go: 'mg_go_v1',
   /** 결제 이벤트 안내 창을 이번 탭에서 봤는지 (sessionStorage) */
   eventSeen: 'mg_event_seen_v1',
   /** 글자 크기 (0 보통 · 1 크게 · 2 더 크게) */
