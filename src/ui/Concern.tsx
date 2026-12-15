@@ -364,6 +364,7 @@ function ConcernView({ a, report, id, u }: { a: SajuAnalysis; report: Report; id
       id={id}
       title={c.detail.title}
       what={title}
+      keep={c.answer}
       price={`${(id === 'year' ? PRICES.year : PRICES.concern).toLocaleString('ko-KR')}원`}
       items={c.detail.items}
       locked={CAN_PAY ? sealed : undefined}

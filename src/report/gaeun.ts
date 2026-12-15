@@ -59,6 +59,9 @@ interface ElKit {
   avoidShort: string;
 }
 
+/** 오늘의 운세(report/today.ts)가 쓰는 숫자·색 */
+export const luckyKit = (el: Element) => ({ number: KIT[el].number, color: KIT[el].color, swatch: KIT[el].swatch });
+
 const KIT: Record<Element, ElKit> = {
   wood: {
     word: '나무',

@@ -2,6 +2,7 @@
 import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { takeGoMatch } from '../lib/goMatch.ts';
+import { TodayCard } from './Today.tsx';
 import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, TRIM_FREE } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
 import { entOf, sajuKey } from '../lib/entitlements.ts';
@@ -457,6 +458,9 @@ export default function Result({ input }: { input: BirthInput }) {
   const p = a.pillars;
   /** 카드가 잠겼는지 — 결제를 팔 때만, '카드 전부 열기'를 샀거나 다른 리포트를 하나라도 산 사람에게는 열려 있다 */
   const cardsLocked = CARDS_LOCK && !entOf(acct.purchases, sajuKey(a), seasonKey(a)).cards;
+  /** 이 사주로 돈을 내고 산 것이 있는지 — 오늘의 운세가 열린다 */
+  const payer = entOf(acct.purchases, sajuKey(a), seasonKey(a)).cards;
+  const todayOn = (PAYWALL_DEMO || !BETA_FREE) && !TOSS;
   /** 카드 귀퉁이 표시 (결제를 팔 때만) */
   const badgeOf = (id: Sec) => (!CARDS_LOCK ? undefined : id === 'report' ? '무료' : !cardsLocked ? '열림' : id === 'webtoon' ? '1화 무료' : '미리보기');
   if (intro) return <Analyzing a={a} onDone={() => setIntro(false)} />;
@@ -593,6 +597,8 @@ export default function Result({ input }: { input: BirthInput }) {
 
       {tab === 'free' && (
         <>
+          {/* 리포트를 산 사람에게는 날마다 바뀌는 오늘의 운세를 맨 위에 — 다시 들어올 까닭 */}
+          {todayOn && payer && <TodayCard a={a} open onBuy={() => pickTab('concern')} />}
           <HitsCard key={encodeInput(input)} a={a} />
 
           <section className="mt-14" aria-labelledby="details">
@@ -676,6 +682,7 @@ export default function Result({ input }: { input: BirthInput }) {
             </section>
           )}
 
+          {todayOn && !payer && <TodayCard a={a} open={false} onBuy={() => pickTab('concern')} />}
           <ConcernShortcuts a={a} onPick={openSection} />
           <ShareSection a={a} d={shareData} />
         </>

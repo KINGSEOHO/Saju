@@ -135,7 +135,7 @@ const MAIN_METHODS = 4;
  * 지금 결제하지 않는 사람을 위한 길 — 사이트 주소를 카카오톡(나와의 채팅·친구)으로 보내 두고 나중에 다시 들어오게 한다.
  * 링크에는 이름·생년월일을 넣지 않는다 (첫 화면 주소만).
  */
-function KeepLater() {
+export function KeepLater({ label = '카톡으로 보내 두고 나중에 이어 보기' }: { label?: string }) {
   const [msg, setMsg] = useState('');
   if (TOSS) return null;
   const keep = async () => {
@@ -145,10 +145,51 @@ function KeepLater() {
   return (
     <div className="text-center" data-keep-later>
       <button type="button" className="link tap text-label" onClick={keep}>
-        카톡으로 보내 두고 나중에 이어 보기
+        {label}
       </button>
       <p className="mt-1 text-cap text-sub" aria-live="polite">
         {msg || '링크에 생일은 넣지 않아요. 다른 앱에서 열면 생일을 한 번 더 넣어 주세요.'}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 결제해서 연 리포트를 간직하는 길 — 내 카카오톡으로 보내 두기(한 줄 답과 구매 코드) · PDF로 저장(인쇄).
+ * 리포트 전체는 메시지에 담기지 않으므로 구매 코드를 함께 보내, 어느 휴대폰에서든 '코드 넣기'로 다시 열 수 있게 한다.
+ * 이메일 발송은 하지 않는다 (이메일·생일을 서버로 보내야 해서).
+ */
+function KeepReport({ what, line }: { what: string; line?: string }) {
+  const acct = useAccount();
+  const [msg, setMsg] = useState('');
+  if (TOSS) return null;
+  const code = acct.account?.code;
+  const app = inApp();
+  const toKakao = async () => {
+    const r = await shareKakao({
+      title: `명경사주 — ${what} 리포트`,
+      description: `${line ? `${line} · ` : ''}${code ? `구매 코드 ${code} — 사이트에서 생일을 넣고 ‘코드 넣기’에 넣으면 다시 열려요.` : '결제한 리포트를 다시 보려고 보내 둔 링크예요.'}`,
+      campaign: 'keep_report',
+      button: '리포트 다시 보기',
+    });
+    setMsg(r === 'copied' ? '내용을 복사했어요. 카카오톡 ‘나와의 채팅’에 붙여 넣어 두세요.' : r === 'failed' ? '보내지 못했어요. 구매 코드를 따로 적어 두세요.' : '');
+  };
+  return (
+    <div className="panel no-print mt-12 text-center" data-keep-report>
+      <h4 className="text-title3 text-ink">이 리포트 간직하기</h4>
+      <p className="mt-1 text-label text-sub">
+        카카오톡 ‘나와의 채팅’을 고르면 한 줄 답{code ? '과 구매 코드' : ''}가 내 카톡에 남아요. 전체 내용은 PDF로 저장해 두세요.
+      </p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" className="btn-secondary" onClick={toKakao}>
+          내 카톡으로 보내기
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => window.print()}>
+          PDF로 저장
+        </button>
+      </div>
+      <p className="mt-2 text-cap text-sub" aria-live="polite">
+        {msg || (app ? `${IN_APP_NAME[app]} 안에서는 PDF 저장이 안 열릴 수 있어요. 그럴 땐 다른 브라우저로 열어 주세요. ${externalHint(app)}` : 'PDF 저장은 인쇄 창에서 ‘PDF로 저장’을 고르면 돼요.')}
       </p>
     </div>
   );
@@ -595,6 +636,7 @@ export function Premium({
   onCoupon,
   outline,
   teaser,
+  keep,
   lead = false,
   onSample,
   cards,
@@ -628,6 +670,8 @@ export function Premium({
   onCoupon?: (code: string) => Promise<CouponResult>;
   /** 잠겼을 때 보여 줄 상세의 제목들 — 내용은 흐린 줄로 */
   outline?: string[];
+  /** 열린 리포트를 내 카톡으로 보낼 때 함께 보내는 한 줄 답 */
+  keep?: string;
   /** 잠겼을 때 '무엇을 알려 주는지' 한 줄씩 — 답 자리는 [?월]처럼 빈칸 */
   teaser?: string[];
   children: ReactNode;
@@ -920,6 +964,8 @@ export function Premium({
         <>
           {done && <PayNotice n={done} />}
           <div className="mt-6 space-y-12">{children}</div>
+          {/* 돈을 내고 연 리포트에만 — 결제 전 무료로 열려 있던 때(lockedProp 없음)에는 두지 않는다 */}
+          {lockedProp === false && CAN_PAY && <KeepReport what={what ?? title} line={keep} />}
         </>
       )}
     </section>
