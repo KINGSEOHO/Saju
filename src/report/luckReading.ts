@@ -7,7 +7,7 @@
  *  - 원국과의 충·합·형·원진·귀문, 도화·역마·천을귀인
  * 월운은 지지를 주된 흐름으로, 세운은 천간=상반기·지지=하반기의 전통적 구분을 함께 쓴다.
  */
-import { BRANCHES, ELEMENT_KO, STEMS, mainStemOf, type GodRole, type LuckPillar, type Position, type SajuAnalysis, type TenGod } from '../engine/index.ts';
+import { BRANCHES, ELEMENT_KO, STEMS, mainStemOf, type GodRole, type LuckPillar, type Position, type SajuAnalysis, type Seun, type TenGod } from '../engine/index.ts';
 import { isNobleBranch, twelveSinsal } from '../engine/sinsal.ts';
 import { ELEMENT_ORGAN } from './kb.ts';
 
@@ -292,6 +292,25 @@ export function readLuck(a: SajuAnalysis, lp: LuckPillar, period: '달' | '해',
         break;
       default:
         break;
+    }
+  }
+
+  // 10년 큰 흐름(대운)과 그해의 관계 — 세운에만. 종합 점수에 들어간 것을 글로도 말한다
+  const seun = period === '해' && 'withDaeun' in lp ? (lp as Seun) : null;
+  for (const it of seun?.withDaeun ?? []) {
+    if (it.kind === '육충' && seun?.daeun) {
+      const df = favOf(seun.daeun.branchRole);
+      if (df === 1) caution.push({ text: '10년 동안 나를 받쳐 주던 큰 흐름(대운)이 올해 잠시 흔들려요. 기대던 사람이나 자리가 바뀔 수 있으니 큰 결정은 한 번 더 살피세요.', pri: 57 });
+      else if (df === -1) good.push({ text: '10년 동안 나를 누르던 큰 흐름(대운)에 올해 틈이 생겨요. 막혀 있던 일을 다시 꺼내 보기 좋은 해예요.', pri: 52 });
+      else caution.push({ text: '10년 큰 흐름(대운)과 올해의 기운이 부딪혀 계획이 바뀌기 쉬워요. 일정에 여유를 두세요.', pri: 40 });
+    }
+    if (it.kind === '천간합') notes.push({ text: '올해 들어온 기운이 10년 큰 흐름(대운)과 묶여, 좋은 쪽이든 부담되는 쪽이든 한풀 약하게 나타나요.', pri: 37 });
+    const hapKind = (k: string) => k === '삼합' || k === '방합' || k === '반합';
+    if (hapKind(it.kind) && it.element && !lp.interactions.some((x) => hapKind(x.kind) && x.element === it.element)) {
+      const r = favOf(a.yongsin.roles[it.element]);
+      const name = `${ELEMENT_KO[it.element]}(${it.chars})`;
+      if (r === 1) good.push({ text: `대운과 올해가 함께 ${name} 기운을 모아 하는 일에 힘이 실려요. 중요한 일은 이 시기에 몰아서 진행하세요.`, pri: 44 });
+      if (r === -1) caution.push({ text: `대운과 올해가 함께 ${name} 기운을 몰아와 균형이 무너지기 쉬워요. 무리한 확장은 피하세요.`, pri: 44 });
     }
   }
 
