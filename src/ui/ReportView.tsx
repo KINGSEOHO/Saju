@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { PREMIUM_SECTIONS, TRIM_FREE } from '../config/plans.ts';
-import type { SajuAnalysis } from '../engine/index.ts';
+import { koreaDate, type SajuAnalysis } from '../engine/index.ts';
 import { josa } from '../engine/josa.ts';
 import { CONCERNS, TIMING, type ConcernId } from '../report/concernList.ts';
 import { generateReport, type ReportSection, type SectionId, type Statement } from '../report/generate.ts';
@@ -141,7 +141,7 @@ function SectionBody({ a, sec, showEvidence }: { a: SajuAnalysis; sec: ReportSec
   const trimmed = TRIM_FREE && PREMIUM_SECTIONS.includes(sec.id);
   const more = CONCERNS.find((c) => c.id === NEXT('올해')[sec.id].id)?.title;
   const [mode, setMode] = useState<'story' | 'cards'>('story');
-  const thisYear = new Date(a.now).getUTCFullYear();
+  const thisYear = koreaDate(a.now).year;
   const timing = TIMING[sec.id];
   return (
     <div>

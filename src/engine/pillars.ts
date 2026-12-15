@@ -158,7 +158,39 @@ export function resolveSolarDate(input: BirthInput): { year: number; month: numb
   return s;
 }
 
+/**
+ * 입력값 검사 — 입력 화면은 미리 거르지만, 결과 주소(#/r?…)가 잘리거나 고쳐진 채 열리면 여기까지 온다.
+ * 2월 31일이 3월 3일로 넘어가는 식의 조용한 오답이나 영어 오류 대신, 무엇이 틀렸는지 한국어로 알려 준다.
+ */
+function checkInput(input: BirthInput) {
+  const again = '생년월일을 다시 입력해 주세요.';
+  const { year: y, month: m, day: d } = input;
+  if (!Number.isInteger(y)) throw new Error(`태어난 해를 알 수 없어요. ${again}`);
+  if (!Number.isInteger(m) || m < 1 || m > 12) throw new Error(`월은 1부터 12 사이여야 해요. ${again}`);
+  if (!Number.isInteger(d) || d < 1 || d > 31) throw new Error(`날짜가 올바르지 않아요. ${again}`);
+  if (input.calendar === 'solar') {
+    const last = new Date(0);
+    last.setUTCFullYear(y, m, 0);
+    const max = last.getUTCDate();
+    if (d > max) throw new Error(`${y}년 ${m}월은 ${max}일까지 있어요. ${again}`);
+  }
+  const { hour: h, minute: mi } = input;
+  if (h !== null && h !== undefined) {
+    if (!Number.isInteger(h) || h < 0 || h > 23) throw new Error('태어난 시각이 올바르지 않아요(0시~23시). 다시 입력해 주세요.');
+    if (mi !== null && mi !== undefined && (!Number.isInteger(mi) || mi < 0 || mi > 59)) throw new Error('태어난 시각이 올바르지 않아요(0분~59분). 다시 입력해 주세요.');
+  }
+  if (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180) throw new Error('출생지 경도가 올바르지 않아요. 태어난 곳을 다시 골라 주세요.');
+  if (input.timeZone !== 'Asia/Seoul') {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: input.timeZone });
+    } catch {
+      throw new Error('출생지 시간대를 알 수 없어요. 태어난 곳을 다시 골라 주세요.');
+    }
+  }
+}
+
 export function computePillars(input: BirthInput): PillarResult {
+  checkInput(input);
   const timeCorrection: TimeCorrection = input.timeCorrection ?? 'mean';
   const ziHourRule: ZiHourRule = input.ziHourRule ?? 'traditional';
   const solar = resolveSolarDate(input);
@@ -298,7 +330,7 @@ export function boundaryAnalysis(input: BirthInput, base: PillarResult): Boundar
       const other = computePillars({ ...input, ziHourRule: otherRule });
       w.push({
         kind: 'zi',
-        message: `23시~24시(야자시) 출생이에요. 학파에 따라 일주가 달라지는 구간이에요. 현재는 '${base.options.ziHourRule === 'traditional' ? '23시 일진 변경(정통)' : '야·조자시 구분'}' 기준으로 계산했어요.`,
+        message: `${base.options.timeCorrection === 'none' ? '' : '보정된 태양시로는 '}23시~24시(야자시) 출생이에요. 학파에 따라 일주가 달라지는 구간이에요. 현재는 '${base.options.ziHourRule === 'traditional' ? '23시 일진 변경(정통)' : '야·조자시 구분'}' 기준으로 계산했어요.`,
         alternative: `다른 기준 적용 시: 일주 ${pName(other.day)}, 시주 ${pName(other.hour)}`,
       });
     }

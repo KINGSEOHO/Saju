@@ -5,8 +5,20 @@
  * tone: positive(강점) / negative(약점·리스크) / caution(조건부 주의) / neutral(설명)
  */
 import {
-  BRANCHES, ELEMENT_HANJA, ELEMENT_KO, ELEMENTS, STEMS, mainStemOf, pillarHanja, pillarKo,
-  type Element, type SajuAnalysis, type Seun, type TenGod, type TenGodGroup,
+  BRANCHES,
+  ELEMENT_HANJA,
+  ELEMENT_KO,
+  ELEMENTS,
+  STEMS,
+  koreaDate,
+  mainStemOf,
+  pillarHanja,
+  pillarKo,
+  type Element,
+  type SajuAnalysis,
+  type Seun,
+  type TenGod,
+  type TenGodGroup,
 } from '../engine/index.ts';
 import { josa } from '../engine/josa.ts';
 import { twelveSinsal } from '../engine/sinsal.ts';
@@ -133,7 +145,7 @@ export function generateReport(a: SajuAnalysis): Report {
   // 연도별 신호
   // -------------------------------------------------------------------------
   const yb = a.pillars.year.branch;
-  const seunList = a.seun.filter((s) => s.year >= new Date(a.now).getUTCFullYear()).slice(0, 10);
+  const seunList = a.seun.filter((s) => s.year >= koreaDate(a.now).year).slice(0, 10);
   const spouseGroup: TenGodGroup = male ? '재성' : '관성';
   const hasNatalJeonggwan = tgc['정관'] > 0;
 

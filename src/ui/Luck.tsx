@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { TRIM_FREE } from '../config/plans.ts';
-import { BRANCHES, STEMS, pillarHanja, pillarKo, type LuckPillar, type SajuAnalysis, type Wolun } from '../engine/index.ts';
+import { BRANCHES, STEMS, koreaDate, pillarHanja, pillarKo, type LuckPillar, type SajuAnalysis, type Wolun } from '../engine/index.ts';
 import { groupOf } from '../engine/tenGods.ts';
 import { readLuck, type LuckReading } from '../report/luckReading.ts';
 import { seasonOf } from '../report/season.ts';
@@ -221,7 +221,7 @@ export function headOf(text: string, max = 26): string {
 export function LuckPanel({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
   const [tab, setTab] = useState<'wolun' | 'seun' | 'daeun'>('wolun');
   const d = a.daeun;
-  const nowYear = new Date(a.now).getUTCFullYear();
+  const nowYear = koreaDate(a.now).year;
   const months = upcomingMonths(a);
   const thisMonth = months[0];
   const thisYear = a.seun.find((s) => s.year === a.currentSajuYear);

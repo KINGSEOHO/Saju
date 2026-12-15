@@ -19,7 +19,7 @@
  * 겁재의 해였는지, 대운이 바뀐 해였는지), 다시 만나면 반복될 조건, 앞으로 12개월 중 연락하기 좋은 달(배우자 자리와 합하는 달,
  * 인연의 기운이 드는 달)과 피할 달, 지금 할 일만 알려 준다.
  */
-import { BRANCHES, STEMS, controls, generates, type Element, type SajuAnalysis, type Wolun } from '../engine/index.ts';
+import { BRANCHES, STEMS, controls, generates, koreaDate, type Element, type SajuAnalysis, type Wolun } from '../engine/index.ts';
 import { isChung, isHae, isHyungPair, isJahyeong, isPa, isStemChung, isStemHap, isWonjin, isYukhap, samhapPair } from '../engine/interactions.ts';
 import { josa } from '../engine/josa.ts';
 import { monthPillarOf, yearPillarOf } from '../engine/pillars.ts';
@@ -585,7 +585,7 @@ function mbtiPair(a: SajuAnalysis, b: SajuAnalysis): { pair: MbtiPair; f: Factor
 // 앞으로 10년
 // ---------------------------------------------------------------------------
 function yearSigns(a: SajuAnalysis, b: SajuAnalysis, you: string): YearSign[] {
-  const from = new Date(a.now).getUTCFullYear();
+  const from = koreaDate(a.now).year;
   const out: YearSign[] = [];
   for (let y = from; y < from + 10; y++) {
     const s1 = a.seun.find((s) => s.year === y);

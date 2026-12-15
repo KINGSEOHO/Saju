@@ -7,7 +7,7 @@
  * 재료는 풀이 리포트의 섹션(연도별 신호·블록·이야기)과 월운·세운에서 가져오고, 답을 정하는 부분만 새로 계산한다.
  * 시험·합격은 풀이 리포트에 섹션이 없어 연도별 신호부터 여기서 계산한다.
  */
-import { pillarHanja, type SajuAnalysis, type Seun, type Wolun } from '../engine/index.ts';
+import { koreaDate, pillarHanja, type SajuAnalysis, type Seun, type Wolun } from '../engine/index.ts';
 import { josa } from '../engine/josa.ts';
 import { isMunchangBranch, isNobleBranch, twelveSinsal } from '../engine/sinsal.ts';
 import { groupOf, type TenGodGroup } from '../engine/tenGods.ts';
@@ -609,7 +609,7 @@ function moneyReport(a: SajuAnalysis, report: Report, months: Wolun[]): ConcernR
 export const EXAM_STANCES = ['도전할 때', '실력을 보일 때', '쌓을 때', '버틸 때'];
 
 export function examTimeline(a: SajuAnalysis): YearSignal[] {
-  const from = new Date(a.now).getUTCFullYear();
+  const from = koreaDate(a.now).year;
   const natalInsung = a.elements.groupPercent['인성'] > 5;
   const hasJeonggwan = a.positions.some((p) => p.stemTenGod === '정관' || p.branchTenGod === '정관');
   return a.seun

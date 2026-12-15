@@ -13,7 +13,8 @@ describe('사주 기둥', () => {
 
   it('무작위 시각 15,000건의 4기둥이 독립 구현과 일치 (중국 서머타임 연도 제외)', () => {
     let seed = 20261005;
-    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // Math.imul로 곱해야 32비트 정밀도가 지켜진다 (그냥 곱하면 소수 정밀도를 넘겨 1만 개쯤에서 같은 수가 되풀이된다)
+    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
     const bad: string[] = [];
     let n = 0;
     while (n < 15000) {

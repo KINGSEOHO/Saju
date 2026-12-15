@@ -88,6 +88,12 @@ function scanHours(natal: NatalChars, base: Element): TimeScan {
 
 const LABEL: Record<string, string> = { year: '년주', month: '월주', day: '일주', hour: '시주' };
 
+/** 한국 날짜 — '오늘'·'올해'·만 나이는 한국 날짜로 센다 (UTC로 세면 한국 0~9시에 하루가 밀린다. report/season.ts와 같은 기준) */
+export function koreaDate(ms: number): { year: number; month: number; day: number } {
+  const d = new Date(ms + 9 * 3600000);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
 export function analyze(input: BirthInput, now: number = Date.now()): SajuAnalysis {
   const p = computePillars(input);
   const warnings = boundaryAnalysis(input, p);
@@ -142,17 +148,21 @@ export function analyze(input: BirthInput, now: number = Date.now()): SajuAnalys
   const ctx = { dayStem: ds, roles: yongsin.roles, elementScore: yongsin.elementScore, stems, branches };
   const daeun = computeDaeun(ctx, p.conversion.utcMs, p.year.stem, p.month, input.gender);
 
-  const nowYear = new Date(now).getUTCFullYear();
+  const today = koreaDate(now);
+  const nowYear = today.year;
   const currentSajuYear = now >= ipchunMs(nowYear) ? nowYear : nowYear - 1;
   const birthYear = p.solarDate.year;
-  const seun = computeSeun(ctx, daeun, birthYear, Math.max(birthYear, nowYear - 3), nowYear + 10);
+  // 세운은 3년 전부터 10년 뒤까지. 10년 넘게 뒤에 태어날 날(출산 계획 등)을 넣어도 목록이 비지 않게 태어난 해는 늘 넣는다
+  const seunFrom = Math.max(birthYear, nowYear - 3);
+  const seun = computeSeun(ctx, daeun, birthYear, seunFrom, Math.max(nowYear + 10, seunFrom));
   const wolun = [...computeWolun(ctx, currentSajuYear), ...computeWolun(ctx, currentSajuYear + 1)];
   const currentDaeun = [...daeun.list].reverse().find((d) => d.startAge <= (now - p.conversion.utcMs) / (365.2422 * 86400000)) ?? null;
 
-  const b = new Date(Date.UTC(p.solarDate.year, p.solarDate.month - 1, p.solarDate.day));
-  const n = new Date(now);
-  let age = n.getUTCFullYear() - b.getUTCFullYear();
-  if (n.getUTCMonth() < b.getUTCMonth() || (n.getUTCMonth() === b.getUTCMonth() && n.getUTCDate() < b.getUTCDate())) age--;
+  // 만 나이 — 한국 날짜로 센다. 아직 태어나지 않은 날이면 0
+  const s = p.solarDate;
+  let age = today.year - s.year;
+  if (today.month < s.month || (today.month === s.month && today.day < s.day)) age--;
+  age = Math.max(0, age);
 
   return {
     input, pillars: p, warnings, positions, elements, strength, gyeokguk, yongsin, interactions, sinsal,

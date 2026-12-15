@@ -1,6 +1,6 @@
 # 이어서 작업하기 (새 세션용 정리)
 
-마지막으로 고친 날: 2026-11-27. 새 세션은 `CLAUDE.md`(규칙) → 이 파일(지금 상태) → `docs/marketing-sync.md`(최근 변경 기록) 순서로 읽고 시작해요.
+마지막으로 고친 날: 2026-12-15. 새 세션은 `CLAUDE.md`(규칙) → 이 파일(지금 상태) → `docs/marketing-sync.md`(최근 변경 기록) 순서로 읽고 시작해요.
 실명·사업자 정보·비밀값·손님의 구매 코드는 여기에 적지 않아요 (저장소가 공개예요).
 
 ## 1. 지금 상태
@@ -43,6 +43,14 @@
 - 전체 묶음에 궁합·재회가 들어 있지 않다는 안내, 무료 코드를 못 쓰는 까닭을 정확히(없음·이미 씀·기간 지남·이 리포트에선 못 씀).
 
 ## 5. 만들어 놓고 올리지 않은 것
+
+- **사주 엔진 점검(2026-12-15, 시안 — 실제 사이트에는 아직 안 올림)** — 독립 구현(lunar-javascript)과 대조해 4기둥 6만 건(모든 출생지·보정 3가지·자시 규칙 2가지), 절입 경계 2,412개, 대운 4천 건이 모두 일치했어요. 2051~2100년 음력이 중국 음력과 다른 날은 모두 '한국 자정과 중국 자정 사이(UTC 15~16시) 합삭' 때문이었어요. 무작위 4만 건 스트레스에서 예외·NaN 없음. 고친 것:
+  - 만 나이와 '올해'를 한국 날짜로 셈(`engine/index.ts`의 `koreaDate`) — 전에는 UTC라 생일·1월 1일 한국 0~9시에 하루가 밀렸어요. 리포트 쪽 여섯 곳도 같이.
+  - 10년 넘게 뒤의 출생일(2037년~)을 넣으면 시험·합격 리포트가 멈추던 것 — 세운 목록이 비지 않게.
+  - 잘리거나 고친 결과 주소: 2월 31일이 3월 3일로 넘어가던 조용한 오답, 영어 오류('invalid ganzhi' 등) 대신 한국어 안내(`engine/pillars.ts`의 `checkInput`).
+  - 야자시 안내가 서울 00:20 출생에게 '23시~24시 출생'이라고만 하던 것 → '보정된 태양시로는 23시~24시…'.
+  - `tests/pillars.test.ts`의 난수가 1만 개쯤에서 되풀이되던 것(Math.imul로). 교차 검증은 `tests/engine-crosscheck.test.ts`, 경계 사례는 `tests/engine-edge.test.ts`.
+  - 일부러 두는 것: 세운에 붙는 대운은 '그해에 시작하는 대운'(대운 표기 '2032~2041년'과 같은 기준, 주석만 고침). 1912·1954·1961년 표준시가 바뀐 밤의 30분(없는 시각·두 번 있는 시각)은 서머타임처럼 '모호' 표시를 하지 않아요.
 
 - **할인 코드 MG50 (2026-12-09 배포 — DB 열 추가 · 결제 함수 · 사이트)** — 모든 상품 반값, 구매 코드 하나에 결제 한 건, 2027-01-31까지. `config/plans.ts`의 `PROMO`·`promoPrice`, `lib/promo.ts`(이 기기에 적어 두기, `?promo=MG50`), `lib/entitlements.ts`의 `withPromo`·`promoUsed`·`checkPurchase`, `server/pay/core.ts`(이벤트에서 빼기). 구매 기록에 `promo` 열이 생겨요.
   - 올린 순서(규칙을 또 바꿀 때 참고): ① `supabase/migrations/20261209_promo.sql`을 실제 DB에 먼저 적용 ② 'Deploy payment function' 실행 ③ 사이트 푸시. 순서가 바뀌면 구매 기록을 못 읽어요(없는 열을 읽으려 해서).
@@ -90,7 +98,7 @@
 
 ## 7. 작업할 때 알아 둘 것
 
-- 확인 순서: `npx tsc -b --noEmit`(끝나면 `tsconfig*.tsbuildinfo` 삭제) → `npx vitest run`(지금 213개) → 화면(390px 밝음·어두움).
+- 확인 순서: `npx tsc -b --noEmit`(끝나면 `tsconfig*.tsbuildinfo` 삭제) → `npx vitest run`(지금 266개) → 화면(390px 밝음·어두움).
 - 화면 찍기: `VITE_PAYWALL_DEMO=1 npx vite --port 5190`(잠금 화면까지) 또는 `VITE_ALL_FREE=1`(전부 열림)으로 띄우고 Playwright로 `#/r?n=김명경&g=f&c=s&y=1995&m=12&d=25&h=3&mi=10&lon=126.978&tz=Asia/Seoul&p=서울`을 열어요. 결과를 열면 이벤트 안내 창이 먼저 뜨니 Esc로 닫아요.
 - 궁합 화면은 sessionStorage `myeong-partner-v1`에 상대 정보를 넣고(`shown: true`) 새로 고친 뒤 고민 리포트 탭의 '궁합·재회'를 펼쳐요.
 - 배포 확인: GitHub Actions 'Deploy to GitHub Pages' 결과와, 실제 사이트의 HTML·JS를 curl로 받아 바뀐 글이 있는지 봐요.

@@ -145,7 +145,7 @@ export function computeSeun(ctx: NatalCtx, daeun: DaeunInfo, birthYear: number, 
   for (let y = fromYear; y <= toYear; y++) {
     const p = yearPillarOf(y);
     const lp = evaluateLuck(ctx, p.stem, p.branch, 'seun', 0.5);
-    // 해당 연도 중반 기준 대운
+    // 그해에 시작하는 대운은 그해부터 본다 — 대운 표기('2032~2041년')와 같은 기준. 실제 바뀌는 날은 그해 안의 어느 날이다
     const mid = Date.UTC(y, 6, 1);
     const d = [...daeun.list].reverse().find((x) => Date.UTC(x.startYear, 0, 1) <= mid) ?? null;
     const combined = d ? Math.round(lp.score * 0.55 + d.score * 0.45) : lp.score;

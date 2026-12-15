@@ -7,7 +7,7 @@
  *  - 요즘: 올해 세운
  * 사용자는 맞아요·조금·아니에요로 답하고, 답하면 "왜 그렇게 봤는지"를 보여 준다.
  */
-import { BRANCHES, STEMS, pillarKo, type Element, type SajuAnalysis, type TenGod, type TenGodGroup } from '../engine/index.ts';
+import { BRANCHES, STEMS, koreaDate, pillarKo, type Element, type SajuAnalysis, type TenGod, type TenGodGroup } from '../engine/index.ts';
 import { josa } from '../engine/josa.ts';
 import { groupOf } from '../engine/tenGods.ts';
 import { ANIMAL } from './tti.ts';
@@ -334,7 +334,7 @@ export function buildHits(a: SajuAnalysis, max = 9): Hit[] {
     .slice(0, 6);
 
   // 7) 지난 일 — 최근 8년
-  const nowYear = new Date(a.now).getUTCFullYear();
+  const nowYear = koreaDate(a.now).year;
   const birthYear = a.pillars.solarDate.year;
   const past: Hit[] = [];
   const recent = (test: (yb: number) => boolean) => {
