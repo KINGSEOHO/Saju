@@ -3,7 +3,8 @@
  * 서버로는 보내지 않는다. 남기는 것은 결과 주소(입력값이 든 #/r?…)와 목록에 보일 이름·생년월일·성별뿐이고, 언제든 지울 수 있다.
  */
 import type { BirthInput } from '../engine/index.ts';
-import { STORAGE } from './storageKeys.ts';
+import { decodeInput } from './share.ts';
+import { STORAGE, STORAGE_PREFIX } from './storageKeys.ts';
 
 export interface Recent {
   /** 결과 주소 (#/r?…) */
@@ -40,6 +41,22 @@ export function saveRecent(hash: string, input: BirthInput, now = Date.now()) {
   write([{ hash, label: recentLabel(input), at: now }, ...list].slice(0, MAX));
 }
 
+/** '평소의 나' 맞혀 보기 답을 남기는 이름 (ui/Hits.tsx) — 생년월일·시각이 이름에 들어 있다. 이름은 절대 바꾸지 않는다 */
+export const hitsKey = (i: BirthInput) => `${STORAGE_PREFIX.hits}${i.calendar}-${i.year}-${i.month}-${i.day}-${i.hour ?? 'x'}-${i.minute ?? 'x'}-${i.gender}`;
+const hitsKeyOf = (hash: string) => {
+  const input = decodeInput(hash.slice(hash.indexOf('?') + 1));
+  return input ? hitsKey(input) : null;
+};
+
+/** 목록에서 지우면 그 사람의 맞혀 보기 답도 함께 지운다 (목록에 같은 생년월일의 다른 줄이 남아 있으면 둔다) */
 export function removeRecent(hash: string) {
-  write(loadRecent().filter((r) => r.hash !== hash));
+  const rest = loadRecent().filter((r) => r.hash !== hash);
+  write(rest);
+  const key = hitsKeyOf(hash);
+  if (!key || rest.some((r) => hitsKeyOf(r.hash) === key)) return;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* 저장소가 막혀 있으면 지울 것도 없다 */
+  }
 }

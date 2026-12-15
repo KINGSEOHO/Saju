@@ -464,7 +464,9 @@ export function ShareSection({ a, d }: { a: SajuAnalysis; d: StoryData }) {
       <h2 id="share-title" className="text-center text-title2 text-ink">
         친구에게 자랑하기
       </h2>
-      <p className="mt-1 text-center text-label text-sub">명경이가 털어 본 내 사주를 한 장으로 만들어 드려요. 생년월일과 시간은 넣지 않아요.</p>
+      <p className="mt-1 text-center text-label text-sub">
+        명경이가 털어 본 내 사주를 한 장으로 만들어 드려요. 생년월일 숫자는 넣지 않지만, 사주 여덟 글자로 생일을 짐작할 수 있으니 공개로 올릴 땐 참고해 주세요.
+      </p>
       <ShareButtons kit={kit} />
       <InviteFriend />
     </section>

@@ -1,4 +1,5 @@
 /** 첫 화면 하단 — 자주 묻는 질문 (명경사주의 차별점을 솔직하게) */
+import { CARDS_LOCK, PRICES } from '../config/plans.ts';
 import { TOSS } from '../config/toss.ts';
 import type { ReactNode } from 'react';
 import { Chevron } from './common.tsx';
@@ -73,7 +74,17 @@ const FAQ: { q: string; a: ReactNode }[] = [
     q: '무료로는 어디까지 볼 수 있나요?',
     a: (
       <>
-        사주 원판, 오행·용신 분석, 대운·세운·월운 풀이, 성향 풀이와 고민마다 한 줄 답·이유는 <b>늘 무료</b>예요. 고민별 상세 리포트·신년운세·궁합 상세는 유료 상품이고, 상품과 가격은{' '}
+        {CARDS_LOCK ? (
+          <>
+            사주 원판(여덟 글자·다섯 기운·용신), 성향을 풀어 쓴 풀이 리포트, 인생 웹툰 1화, 이번 달 운의 제목과 점수, 고민마다 한 줄 답·이유는 <b>늘 무료</b>예요. 운의 흐름·MBTI × 사주 같은 다른 세부
+            풀이 카드와 웹툰 2~4화는 앞부분까지 무료이고, 나머지는 ‘카드 전부 열기’({PRICES.cards.toLocaleString('ko-KR')}원)로 열어요.
+          </>
+        ) : (
+          <>
+            사주 원판, 오행·용신 분석, 대운·세운·월운 풀이, 성향 풀이와 고민마다 한 줄 답·이유는 <b>늘 무료</b>예요.
+          </>
+        )}{' '}
+        고민별 상세 리포트·신년운세·궁합 상세는 유료 상품이고, 상품과 가격은{' '}
         <a className="underline" href="#/pricing">
           요금 안내
         </a>
