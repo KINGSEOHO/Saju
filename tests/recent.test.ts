@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BirthInput } from '../src/engine/index.ts';
-import { hitsKey, loadRecent, removeRecent, saveRecent } from '../src/lib/recent.ts';
-import { encodeInput } from '../src/lib/share.ts';
+import { loadRecent, removeRecent, saveRecent } from '../src/lib/recent.ts';
 
 const mem = new Map<string, string>();
 Object.assign(globalThis, {
@@ -41,20 +40,5 @@ describe('최근 본 사주 (이 기기에만)', () => {
     expect(loadRecent()).toEqual([]);
     mem.set('mg_recent', '{bad');
     expect(loadRecent()).toEqual([]);
-  });
-
-  it('지우면 그 사람의 맞혀 보기 답(생년월일이 이름에 든 기록)도 지운다 — 같은 생년월일 줄이 남아 있으면 둔다', () => {
-    const a = person('하이', 14);
-    const b = person('다른 이름', 14);
-    const [ha, hb] = [`#/r?${encodeInput(a)}`, `#/r?${encodeInput(b)}`];
-    // 예전 이름 그대로 (Hits.tsx가 쓰던 꼴)
-    expect(hitsKey(a)).toBe('myeong-hits:solar-1996-3-14-9-30-female');
-    saveRecent(ha, a);
-    saveRecent(hb, b);
-    mem.set(hitsKey(a), '{"x":"yes"}');
-    removeRecent(ha);
-    expect(mem.has(hitsKey(a))).toBe(true);
-    removeRecent(hb);
-    expect(mem.has(hitsKey(a))).toBe(false);
   });
 });

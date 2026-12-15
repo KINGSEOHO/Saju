@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import type { SajuAnalysis } from '../engine/index.ts';
 import { buildHits, type Hit } from '../report/hits.ts';
 import { Gloss } from './common.tsx';
-import { hitsKey } from '../lib/recent.ts';
+import { STORAGE_PREFIX } from '../lib/storageKeys.ts';
 import { track } from '../lib/funnel.ts';
 
 type Ans = 'yes' | 'some' | 'no';
@@ -17,7 +17,10 @@ const ANS: { id: Ans; label: string; on: string; bar: string; tag: string }[] = 
 ];
 const KIND: Record<Hit['kind'], string> = { trait: '평소의 나', past: '지난 일', now: '요즘' };
 
-const storeKey = (a: SajuAnalysis) => hitsKey(a.input);
+function storeKey(a: SajuAnalysis) {
+  const i = a.input;
+  return `${STORAGE_PREFIX.hits}${i.calendar}-${i.year}-${i.month}-${i.day}-${i.hour ?? 'x'}-${i.minute ?? 'x'}-${i.gender}`;
+}
 function load(key: string): Record<string, Ans> {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, Ans>;

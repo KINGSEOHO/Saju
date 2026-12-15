@@ -395,9 +395,9 @@ export default function Result({ input }: { input: BirthInput }) {
     if (!('a' in result)) return;
     // 2026-12-04부터 결과 화면의 기록에 연령대(10살 단위)를 붙인다 — 생년월일은 보내지 않는다
     setFunnelAge(result.a.age);
-    // 성별은 보내지 않는다 — 처리방침에 '후기·의견을 보낼 때만' 받는다고 적었다 (2026-12-15)
-    track('analyze', {}, false);
-  }, [result]);
+    // 성별은 전략에 쓰려고 남긴다 — 처리방침 '사이트를 쓸 때'에 적었다 (2026-12-15)
+    track('analyze', { gender: input.gender }, false);
+  }, [result, input.gender]);
   // 고민 리포트를 펼치면 (줄을 누르든, 결론 아래 지름길이나 세부 풀이의 안내로 오든) 그 고민을 한 번 센다
   useEffect(() => {
     if (open && CONCERNS.some((c) => c.id === open)) track('concern_open', { item: open });
