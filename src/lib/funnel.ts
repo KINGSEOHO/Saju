@@ -17,7 +17,7 @@ import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
-export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'pay_open' | 'paid' | Drop | Play;
+export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'pay_open' | 'paid' | Drop | Play | LoginStep;
 /**
  * 결제 단계 — 결제 버튼(pay_click) → 확인 창에서 '결제하기'를 눌러 결제창을 엶(pay_open) → 결제 완료(paid) 또는 빠져나감(Drop).
  * 이 기록에는 지금 앱 안 브라우저 종류(app)를 꼭 붙인다 — 결제창에서 다른 브라우저로 돌아온 경우도 알 수 있게.
@@ -31,11 +31,14 @@ export const PAY_META_FROM = Date.UTC(2026, 11, 22, 15);
  */
 export type Play = 'hit_answer' | 'card_flip' | 'card_open' | 'toon_ep' | 'toon_end';
 export const PLAY_EVENTS: Play[] = ['hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
+/** 카카오 로그인 — 버튼 누름(login_start: 어느 자리) · 마침(login_done) · 다른 창으로 돌아와 끊김(login_fail). 단계별 표에는 넣지 않는다 */
+export type LoginStep = 'login_start' | 'login_done' | 'login_fail';
+export const LOGIN_EVENTS: LoginStep[] = ['login_start', 'login_done', 'login_fail'];
 /** 결제 버튼을 누른 뒤 빠져나간 경우 — 금액 확인 창을 결제 전에 닫음(pay_back) · 결제창을 닫음(pay_cancel) · 결제나 확인이 안 됨(pay_fail). 단계별 표에는 넣지 않고 따로 센다 */
 export type Drop = 'pay_back' | 'pay_cancel' | 'pay_fail';
 export const DROP_EVENTS: Drop[] = ['pay_back', 'pay_cancel', 'pay_fail'];
 /** 서버·시트가 받는 이벤트 종류 (docs/google-apps-script.gs, server/index.mjs와 같게) */
-export const FUNNEL_EVENTS: Exclude<Step, Drop | Play>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
+export const FUNNEL_EVENTS: Exclude<Step, Drop | Play | LoginStep>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 
 export type FunnelMeta = Record<string, string | number | boolean>;
 
@@ -153,6 +156,9 @@ export const STEP_LABEL: Record<Step, string> = {
   card_open: '카드 풀이 엶',
   toon_ep: '웹툰 회차 엶',
   toon_end: '웹툰 마지막 컷',
+  login_start: '카카오 로그인 누름',
+  login_done: '카카오 로그인 마침',
+  login_fail: '카카오 로그인 끊김',
 };
 
 export const ITEM_LABEL: Record<string, string> = {

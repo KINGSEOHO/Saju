@@ -124,7 +124,7 @@ export function cleanPurchase(raw: unknown): Purchase | null {
 /** 합친 코드를 따라가는 최대 단계 — 일부러 길게 이어 붙여 조회를 늘리지 못하게 */
 const MAX_HOPS = 10;
 
-async function resolve(store: Store, code: string): Promise<string> {
+export async function resolve(store: Store, code: string): Promise<string> {
   const seen = new Set<string>();
   let cur = code;
   for (let i = 0; i < MAX_HOPS; i++) {

@@ -27,6 +27,9 @@ const abandoned = () => {
 abandoned();
 window.addEventListener('pageshow', (e) => e.persisted && abandoned());
 
+// 카카오 로그인 화면에서 돌아왔으면 로그인을 마저 한다
+if (location.search.includes('state=mgk')) void import('./lib/login.ts').then((m) => m.resumeLogin());
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

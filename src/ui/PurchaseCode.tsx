@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { STORAGE } from '../lib/storageKeys.ts';
 import { accountApi } from '../lib/account.ts';
+import { LOGIN_ON, useLogin } from '../lib/login.ts';
+import { KakaoLoginBox } from './KakaoLogin.tsx';
 
 const EVENT = 'mg-pay-code';
 let listening = false;
@@ -87,6 +89,7 @@ export function PurchaseCodeDialog() {
   }, []);
 
   const code = shown?.code ?? null;
+  const login = useLogin();
   const [left, setLeft] = useState(0);
   useEffect(() => {
     if (!code) return;
@@ -169,7 +172,18 @@ export function PurchaseCodeDialog() {
         <p className="mt-4 text-left text-cap leading-relaxed text-sub">
           기록이 지워졌을 때도 내 구매 코드를 넣으면 다시 결제하지 않고 열 수 있어요. 캡처하거나 메모에 붙여 두세요.
         </p>
-        <button ref={okRef} type="button" className="btn-primary mt-5 w-full" onClick={() => setShown(null)}>
+        {LOGIN_ON &&
+          (login ? (
+            <p className="mt-3 text-left text-cap leading-relaxed text-sub">카카오 계정에도 이어져 있어요. 코드를 잃어버려도 카카오로 로그인하면 열려요.</p>
+          ) : (
+            <div className="mt-4 rounded-xl border border-line px-4 py-3 text-left">
+              <p className="text-label font-semibold text-ink">코드 대신 카카오로 열기</p>
+              <p className="mt-1 text-cap text-sub">코드를 잃어버려도 카카오로 로그인하면 이 리포트가 그대로 열려요.</p>
+              <KakaoLoginBox className="mt-3" label="카카오로 로그인해 두기" from="code" note="필수는 아니에요. 구매 코드만 저장해 둬도 언제든 다시 열 수 있어요." />
+            </div>
+          ))}
+        {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이 큰 버튼이다 */}
+        <button ref={okRef} type="button" className={`${LOGIN_ON && !login ? 'btn-secondary mt-3' : 'btn-primary mt-5'} w-full`} onClick={() => setShown(null)}>
           저장했어요
         </button>
       </div>

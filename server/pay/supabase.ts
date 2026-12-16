@@ -8,11 +8,13 @@
  *   /pay/prepare    { code, purchase, season } → { paymentId, amount, orderName }
  *   /pay/confirm    { paymentId } → 결제 확인 뒤 기록
  *   /pay/redeem     { code, target } → 다른 기기의 코드로 합치기
+ *   /pay/login      { kakaoCode, redirectUri, code? } → 카카오 로그인 (구매 코드를 카카오 계정에 잇는다) · /pay/me · /pay/profile · /pay/leave
  *   /pay/webhook    포트원 웹훅 (손님이 결제 뒤 창을 닫아도 기록이 남게) — 내용을 믿지 않고 포트원에 다시 묻는다
  *
- * 비밀값은 Supabase의 함수 비밀값(Secrets)에만: PORTONE_API_SECRET. SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY는 Supabase가 넣어 준다.
+ * 비밀값은 Supabase의 함수 비밀값(Secrets)에만: PORTONE_API_SECRET · LOGIN_SECRET(로그인 표·저장한 사주 암호화) · KAKAO_REST_KEY · KAKAO_CLIENT_SECRET. SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY는 Supabase가 넣어 준다.
  * 표는 RLS를 켜고 정책을 두지 않아, 사이트의 공개 키로는 읽거나 쓸 수 없다 (이 함수만 쓴다).
  */
+import { leave, login, me, setProfile, type Kakao, type LoginStore } from './login.ts';
 import { claimGift, confirm, createAccount, eventInfo, listPurchases, prepare, redeem, useCoupon, type Gateway, type Order, type Store, type StoredPurchase } from './core.ts';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -183,6 +185,61 @@ const store: Store = {
   },
 };
 
+const logins: LoginStore = {
+  async loginOf(uid) {
+    return (await rows<{ code: string }>(`pay_logins?uid=eq.${q(uid)}&select=code`))[0]?.code ?? null;
+  },
+  async claimLogin(uid, code) {
+    const r = await db('pay_logins', { method: 'POST', body: JSON.stringify({ uid, code }) });
+    if (r.status === 409) return false;
+    if (!r.ok) throw new Error(`db ${r.status}`);
+    return true;
+  },
+  async dropLogin(uid) {
+    const r = await db(`pay_logins?uid=eq.${q(uid)}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error(`db ${r.status}`);
+  },
+  async profileOf(uid) {
+    return (await rows<{ data: string }>(`pay_profiles?uid=eq.${q(uid)}&select=data`))[0]?.data ?? null;
+  },
+  async saveProfile(uid, blob, now) {
+    const r = await db(
+      'pay_profiles?on_conflict=uid',
+      { method: 'POST', body: JSON.stringify({ uid, data: blob, updated_at: new Date(now).toISOString() }) },
+      'resolution=merge-duplicates,return=minimal',
+    );
+    if (!r.ok) throw new Error(`db ${r.status}`);
+  },
+  async dropProfile(uid) {
+    const r = await db(`pay_profiles?uid=eq.${q(uid)}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error(`db ${r.status}`);
+  },
+};
+
+/** 카카오 로그인 — 인가 코드를 회원 번호로 바꾼다. 받은 카카오 토큰은 저장하지 않고 바로 버린다 */
+const kakao: Kakao = {
+  async userId(code, redirectUri) {
+    // 돌아올 주소는 우리 사이트여야 한다 (카카오 콘솔에 등록한 주소와도 같아야 카카오가 받아 준다)
+    let origin = '';
+    try {
+      origin = new URL(redirectUri).origin;
+    } catch {
+      return null;
+    }
+    if (!ORIGINS.includes(origin) || !env('KAKAO_REST_KEY')) return null;
+    const form = new URLSearchParams({ grant_type: 'authorization_code', client_id: env('KAKAO_REST_KEY'), redirect_uri: redirectUri, code });
+    if (env('KAKAO_CLIENT_SECRET')) form.set('client_secret', env('KAKAO_CLIENT_SECRET'));
+    const t = await fetch('https://kauth.kakao.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' }, body: form });
+    if (!t.ok) return null;
+    const { access_token } = (await t.json()) as { access_token?: string };
+    if (!access_token) return null;
+    const u = await fetch('https://kapi.kakao.com/v2/user/me', { headers: { Authorization: `Bearer ${access_token}` } });
+    if (!u.ok) return null;
+    const { id } = (await u.json()) as { id?: number | string };
+    return id ? String(id) : null;
+  },
+};
+
 const PORTONE = 'https://api.portone.io';
 const portone = (path: string, init: RequestInit = {}) =>
   fetch(`${PORTONE}${path}`, { ...init, headers: { Authorization: `PortOne ${env('PORTONE_API_SECRET')}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -246,6 +303,10 @@ Deno.serve(async (req) => {
     else if (route === 'coupon') out = await useCoupon(store, body, now);
     else if (route === 'event') out = await eventInfo(store);
     else if (route === 'gift') out = await claimGift(store, body);
+    else if (route === 'login') out = await login({ store, logins, gw: gateway, kakao, secret: env('LOGIN_SECRET') }, body, now);
+    else if (route === 'me') out = await me({ store, logins, secret: env('LOGIN_SECRET') }, body, now);
+    else if (route === 'profile') out = await setProfile({ logins, secret: env('LOGIN_SECRET') }, body, now);
+    else if (route === 'leave') out = await leave({ logins, secret: env('LOGIN_SECRET') }, body, now);
     else if (route === 'webhook') {
       const data = body.data as { paymentId?: unknown } | undefined;
       // 웹훅에는 성공 여부만 답한다 (구매 코드·선물 코드는 손님 화면에만)
