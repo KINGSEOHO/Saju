@@ -14,3 +14,5 @@ create table if not exists public.pay_profiles (
 alter table public.pay_logins enable row level security;
 alter table public.pay_profiles enable row level security;
 revoke all on public.pay_logins, public.pay_profiles from anon, authenticated, public;
+-- 결제 확인 함수(service_role)가 읽고 쓸 수 있게 — 이 프로젝트는 새 표에 권한이 저절로 붙지 않는다 (빠뜨리면 함수가 db 403을 받는다)
+grant select, insert, update, delete on public.pay_logins, public.pay_profiles to service_role;
