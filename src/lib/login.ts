@@ -24,6 +24,8 @@ export interface Login {
   exp: number;
   /** 저장한 내 사주 (결과 주소) */
   saved?: string | null;
+  /** '내 정보 기억하기'에 동의하고 로그인함 — 로그인 뒤 처음 여는 사주를 내 사주로 저장한다 (저장하면 꺼진다) */
+  remember?: boolean;
 }
 
 /** 로그인한 뒤 한 번 보여 주는 안내 */
@@ -107,18 +109,23 @@ interface Return {
   hash: string;
   /** 로그인하고 나서 바로 저장할 내 사주 (동의하고 누른 경우에만) */
   save?: string;
+  /** '내 정보 기억하기'를 고르고 로그인함 */
+  remember?: boolean;
 }
 
-/** 카카오 로그인 화면으로 간다. save: 돌아와서 내 사주로 저장할 결과 주소 (손님이 저장에 동의하고 눌렀을 때만 넘긴다) */
-export function startLogin(save?: string) {
+/**
+ * 카카오 로그인 화면으로 간다. save: 돌아와서 내 사주로 저장할 결과 주소 (손님이 저장에 동의하고 눌렀을 때만 넘긴다).
+ * remember: '내 정보 기억하기'에 동의함 — 이미 저장한 사주가 없으면, 로그인 뒤 처음 여는 사주를 저장한다
+ */
+export function startLogin(save?: string, remember = false) {
   if (LOGIN_DEMO) {
-    write(STORAGE.login, { token: 'demo', exp: Date.now() + 180 * 86400_000, saved: save ?? read<Login>(STORAGE.login)?.saved ?? null });
+    write(STORAGE.login, { token: 'demo', exp: Date.now() + 180 * 86400_000, saved: save ?? read<Login>(STORAGE.login)?.saved ?? null, ...(remember && !save ? { remember: true } : {}) });
     changed();
-    note({ title: '카카오로 로그인했어요', text: `시안이라 실제 카카오 화면은 열리지 않아요.${save ? ' 내 사주도 저장했어요.' : ''}` });
+    note({ title: '카카오로 로그인했어요', text: `시안이라 실제 카카오 화면은 열리지 않아요.${save ? ' 내 사주도 저장했어요.' : remember ? ' 이제 사주를 보면 내 사주로 기억해 둘게요.' : ''}` });
     return;
   }
   const state = `mgk${crypto.getRandomValues(new Uint32Array(2)).join('')}`;
-  write(STORAGE.loginReturn, { state, hash: location.hash, ...(save ? { save } : {}) } satisfies Return);
+  write(STORAGE.loginReturn, { state, hash: location.hash, ...(save ? { save } : {}), ...(remember ? { remember: true } : {}) } satisfies Return);
   location.assign(`https://kauth.kakao.com/oauth/authorize?${new URLSearchParams({ client_id: KAKAO_REST_KEY, redirect_uri: redirectUri(), response_type: 'code', state })}`);
 }
 
@@ -146,6 +153,9 @@ export function resumeLogin(): void {
         const s = await call('profile', { token: r.token, profile: ret.save, agree: true }).catch(() => ({ ok: false }) as Json);
         if (s.ok) saved = login.saved = ret.save;
       }
+      // 기억하기를 골랐고 저장한 사주가 아직 없으면, 다음에 여는 결과 화면이 저장한다 (ui/KakaoLogin.tsx SaveMine)
+      const willRemember = !!ret.remember && !saved;
+      if (willRemember) login.remember = true;
       write(STORAGE.login, login);
       const count = Number(r.count ?? 0);
       const parts = [
@@ -158,6 +168,7 @@ export function resumeLogin(): void {
             : '이 카카오 계정으로 산 리포트는 아직 없어요.',
         r.merged ? `이 휴대폰에서 따로 산 ${Number(r.merged)}건도 합쳤어요.` : '',
         r.refund ? `두 곳에서 겹쳐 낸 ${won(Number(r.refund))}은 환불해 드려요.` : '',
+        willRemember ? '이제 사주를 보면 내 사주로 기억해 둘게요.' : '',
         ret.save ? (saved === ret.save ? '내 사주도 저장했어요.' : '내 사주는 저장하지 못했어요. 다시 눌러 주세요.') : '',
       ];
       note({ title: '카카오로 로그인했어요', text: parts.filter(Boolean).join(' ') });
@@ -174,7 +185,7 @@ export async function saveMine(hash: string): Promise<boolean> {
     const r = await call('profile', { token: v.token, profile: hash, agree: true }).catch(() => ({ ok: false }) as Json);
     if (!r.ok) return false;
   }
-  write(STORAGE.login, { ...v, saved: hash });
+  write(STORAGE.login, { ...v, saved: hash, remember: false });
   changed();
   return true;
 }
@@ -187,7 +198,7 @@ export async function dropMine(): Promise<boolean> {
     const r = await call('profile', { token: v.token, profile: null }).catch(() => ({ ok: false }) as Json);
     if (!r.ok) return false;
   }
-  write(STORAGE.login, { ...v, saved: null });
+  write(STORAGE.login, { ...v, saved: null, remember: false });
   changed();
   return true;
 }

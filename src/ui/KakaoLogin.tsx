@@ -25,6 +25,7 @@ function KakaoButton({ children, disabled, onClick }: { children: string; disabl
 export function KakaoLoginBox({ label = '카카오로 로그인', save, className = '' }: { label?: string; save?: string; className?: string }) {
   const login = useLogin();
   const [ok, setOk] = useState(false);
+  const [remember, setRemember] = useState(false);
   const id = useId();
   if (!LOGIN_ON || login) return null;
   return (
@@ -38,8 +39,18 @@ export function KakaoLoginBox({ label = '카카오로 로그인', save, classNam
           </a>
         </span>
       </label>
+      {/* 내 사주를 이미 골라 저장하러 온 경우(save)에는 그쪽에서 동의를 받았다 */}
+      {!save && (
+        <label htmlFor={`${id}r`} className="mt-2 flex items-start gap-2 text-left text-cap text-sub">
+          <input id={`${id}r`} type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--c-accent)]" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-remember />
+          <span>
+            [선택] <b className="font-semibold text-ink-2">다음에 접속할 때 내 정보 기억하기</b> — 로그인한 뒤 처음 보는 사주(성별·생년월일·태어난 시각·태어난 곳, 넣었다면 이름·MBTI·직업)를 암호화해
+            저장하고, 다음부터 입력 없이 바로 보여 드려요. 언제든 지울 수 있어요.
+          </span>
+        </label>
+      )}
       <div className="mt-2">
-        <KakaoButton disabled={!ok} onClick={() => startLogin(save)}>
+        <KakaoButton disabled={!ok} onClick={() => startLogin(save, remember)}>
           {label}
         </KakaoButton>
       </div>
@@ -169,8 +180,21 @@ export function SaveMine({ hash }: { hash: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const id = useId();
+  // '내 정보 기억하기'에 동의하고 로그인했으면, 처음 여는 사주를 내 사주로 저장한다 (한 번만)
+  const auto = !!login?.remember && !login.saved;
+  useEffect(() => {
+    if (auto) void saveMine(hash);
+  }, [auto, hash]);
   if (!LOGIN_ON) return null;
-  if (login?.saved === hash) return <p className="no-print mt-2 text-cap text-sub">내 사주로 저장돼 있어요. 카카오로 로그인하면 첫 화면에서 바로 열려요.</p>;
+  if (login?.saved === hash)
+    return (
+      <p className="no-print mt-2 text-cap text-sub" data-saved-mine>
+        내 사주로 기억해 뒀어요. 다음에는 카카오로 로그인하면 첫 화면에서 바로 열려요.{' '}
+        <button type="button" className="link" onClick={() => void dropMine()}>
+          내 사주가 아니면 지우기
+        </button>
+      </p>
+    );
   if (!open)
     return (
       <button type="button" className="link tap no-print mt-2 block text-cap" onClick={() => setOpen(true)} data-save-mine>
