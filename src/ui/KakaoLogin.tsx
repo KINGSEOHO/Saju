@@ -27,7 +27,22 @@ function KakaoButton({ children, onClick }: { children: string; onClick: () => v
  * remember: [선택] '다음에 접속할 때 내 정보 기억하기' 칸을 보여 준다 — 로그인 뒤 처음 여는 사주에서 내 사주인지 한 번 묻는다.
  * 이미 로그인돼 있으면 아무것도 그리지 않는다.
  */
-export function KakaoLoginBox({ label = '카카오로 로그인', save, remember = false, from, className = '' }: { label?: string; save?: string; remember?: boolean; from: string; className?: string }) {
+export function KakaoLoginBox({
+  label = '카카오로 로그인',
+  save,
+  remember = false,
+  from,
+  note,
+  className = '',
+}: {
+  label?: string;
+  save?: string;
+  remember?: boolean;
+  from: string;
+  /** 버튼 아래 한 줄 — 로그인이 필수가 아니라는 안내 */
+  note?: string;
+  className?: string;
+}) {
   const login = useLogin();
   const [ok, setOk] = useState(false);
   // 저장하러 온 자리(save)에서는 저장이 이 칸의 목적이라 버튼 글도 거기에 맞춘다
@@ -72,6 +87,7 @@ export function KakaoLoginBox({ label = '카카오로 로그인', save, remember
       <div className="mt-2">
         <KakaoButton onClick={() => (ok ? startLogin(opt ? save : undefined, opt && remember && !save, from) : setWarn(true))}>{save && opt ? '카카오로 3초 만에 저장' : label}</KakaoButton>
       </div>
+      {note && <p className="mt-2 text-center text-cap text-sub">{note}</p>}
     </div>
   );
 }
@@ -144,7 +160,7 @@ export function LoginHeaderButton() {
  *  - hero(제목·신년운세 상자 아래): 로그인하지 않았고 최근 본 사주가 없는 사람 — 처음 온 사람이 먼저 할 일은 사주 보기라 그 위에는 두지 않는다.
  *    다른 휴대폰·다른 앱으로 다시 온 사람도 이 화면을 본다
  */
-export function HomeLogin({ slot, hasRecent }: { slot: 'first' | 'list' | 'hero'; hasRecent: boolean }) {
+export function HomeLogin({ slot, hasRecent, onSkip }: { slot: 'first' | 'list' | 'hero'; hasRecent: boolean; onSkip?: () => void }) {
   const login = useLogin();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -172,11 +188,19 @@ export function HomeLogin({ slot, hasRecent }: { slot: 'first' | 'list' | 'hero'
   if (!login) {
     const box = (
       <section ref={ref} className={`panel scroll-mt-16 text-left ${slot === 'hero' ? 'mt-3' : ''}`} aria-labelledby="login-h" data-home-login>
-        <h2 id="login-h" className="text-title3 font-bold text-ink">
-          카카오로 내 사주 기억해 두기
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="login-h" className="text-title3 font-bold text-ink">
+            카카오로 내 사주 기억해 두기
+          </h2>
+          <span className="shrink-0 rounded-md border border-line px-1.5 py-0.5 text-cap text-sub">선택</span>
+        </div>
         <p className="mt-1 text-label text-sub">한 번 로그인해 두면 다음부터 생년월일 입력 없이 바로 열려요. 다른 휴대폰이나 인스타에서 열어도 그대로예요.</p>
-        <KakaoLoginBox className="mt-3" label="카카오로 3초 만에 시작" remember from="home" />
+        <KakaoLoginBox className="mt-3" label="카카오로 3초 만에 시작" remember from="home" note="로그인은 필수가 아니에요. 안 해도 사주 보기·결제 모두 그대로 돼요." />
+        {onSkip && (
+          <button type="button" className="link tap mx-auto mt-1 block text-label" onClick={onSkip} data-skip-login>
+            로그인 없이 바로 사주 보기 →
+          </button>
+        )}
       </section>
     );
     return slot === 'hero' ? box : <div className="wrap pt-6">{box}</div>;
@@ -365,7 +389,7 @@ export function SaveMineOffer({ hash }: { hash: string }) {
       ) : (
         <>
           <p className="mt-1 text-label text-sub">카카오로 로그인해 두면 다른 휴대폰이나 다른 앱에서 열어도, 내 사주와 산 리포트가 바로 열려요.</p>
-          <KakaoLoginBox className="mt-3" save={hash} from="result" />
+          <KakaoLoginBox className="mt-3" save={hash} from="result" note="필수는 아니에요. 로그인하지 않아도 이 결과는 그대로 볼 수 있어요." />
         </>
       )}
     </section>

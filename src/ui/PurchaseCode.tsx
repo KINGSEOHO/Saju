@@ -179,7 +179,7 @@ export function PurchaseCodeDialog() {
             <div className="mt-4 rounded-xl border border-line px-4 py-3 text-left">
               <p className="text-label font-semibold text-ink">코드 대신 카카오로 열기</p>
               <p className="mt-1 text-cap text-sub">코드를 잃어버려도 카카오로 로그인하면 이 리포트가 그대로 열려요.</p>
-              <KakaoLoginBox className="mt-3" label="카카오로 로그인해 두기" from="code" />
+              <KakaoLoginBox className="mt-3" label="카카오로 로그인해 두기" from="code" note="필수는 아니에요. 구매 코드만 저장해 둬도 언제든 다시 열 수 있어요." />
             </div>
           ))}
         {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이 큰 버튼이다 */}
