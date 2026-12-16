@@ -70,7 +70,7 @@ export function KakaoLoginBox({ label = '카카오로 로그인', save, remember
         </p>
       )}
       <div className="mt-2">
-        <KakaoButton onClick={() => (ok ? startLogin(opt ? save : undefined, opt && remember && !save, from) : setWarn(true))}>{save && opt ? '카카오로 로그인하고 저장' : label}</KakaoButton>
+        <KakaoButton onClick={() => (ok ? startLogin(opt ? save : undefined, opt && remember && !save, from) : setWarn(true))}>{save && opt ? '카카오로 3초 만에 저장' : label}</KakaoButton>
       </div>
     </div>
   );
@@ -138,26 +138,31 @@ export function LoginHeaderButton() {
 
 /**
  * 첫 화면 — 로그인 전에는 로그인 칸, 로그인 뒤에는 저장한 내 사주와 로그아웃·탈퇴.
- * quiet: 처음 온 사람(최근 본 사주 없음)에게는 제목 위에 아무것도 두지 않는다 — 위쪽 줄의 '로그인'을 눌렀을 때만 펼친다
+ * slot: 첫 화면의 세 자리 가운데 어디인지. 한 번에 한 자리에만 그린다.
+ *  - first(맨 위): 로그인한 사람 — 저장한 내 사주를 바로 여는 큰 버튼
+ *  - list(최근 본 사주 아래): 로그인하지 않았고 최근 본 사주가 있는 사람
+ *  - hero(제목·신년운세 상자 아래): 로그인하지 않았고 최근 본 사주가 없는 사람 — 처음 온 사람이 먼저 할 일은 사주 보기라 그 위에는 두지 않는다.
+ *    다른 휴대폰·다른 앱으로 다시 온 사람도 이 화면을 본다
  */
-export function HomeLogin({ quiet = false }: { quiet?: boolean }) {
+export function HomeLogin({ slot, hasRecent }: { slot: 'first' | 'list' | 'hero'; hasRecent: boolean }) {
   const login = useLogin();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [open, setOpen] = useState(() => wantOpen);
   const [msg, setMsg] = useState('');
   const ref = useRef<HTMLElement>(null);
+  const mine = slot === (login ? 'first' : hasRecent ? 'list' : 'hero');
   useEffect(() => {
+    if (!mine) return;
+    // 위쪽 줄의 '로그인'을 누르면 이 칸으로 내려온다
     const show = () => {
       wantOpen = false;
-      setOpen(true);
       window.setTimeout(() => ref.current?.scrollIntoView({ block: 'start' }), 50);
     };
     if (wantOpen) show();
     window.addEventListener(OPEN, show);
     return () => window.removeEventListener(OPEN, show);
-  }, []);
-  if (!LOGIN_ON) return null;
+  }, [mine]);
+  if (!LOGIN_ON || !mine) return null;
   const run = async (f: () => Promise<boolean>, fail: string) => {
     setBusy(true);
     setMsg((await f()) ? '' : fail);
@@ -165,24 +170,16 @@ export function HomeLogin({ quiet = false }: { quiet?: boolean }) {
     setAsking(false);
   };
   if (!login) {
-    if (quiet && !open) return null;
-    return (
-      <section ref={ref} className="wrap scroll-mt-16 pt-6" aria-labelledby="login-h">
-        {open ? (
-          <>
-            <h2 id="login-h" className="text-title3 text-ink">
-              다음부터 생년월일 입력 없이 바로 보기
-            </h2>
-            <p className="mt-1 text-label text-sub">카카오로 로그인해 두면 다른 휴대폰이나 다른 앱에서 열어도 내 사주와 산 리포트가 그대로 열려요. 로그인하지 않아도 지금처럼 다 쓸 수 있어요.</p>
-            <KakaoLoginBox className="mt-3" remember from="home" />
-          </>
-        ) : (
-          <button type="button" id="login-h" className="link tap text-left text-label" onClick={() => setOpen(true)}>
-            위 목록은 이 휴대폰에만 있어요. 카카오로 로그인해 두면 어디서 열어도 보여요
-          </button>
-        )}
+    const box = (
+      <section ref={ref} className={`panel scroll-mt-16 text-left ${slot === 'hero' ? 'mt-3' : ''}`} aria-labelledby="login-h" data-home-login>
+        <h2 id="login-h" className="text-title3 font-bold text-ink">
+          카카오로 내 사주 기억해 두기
+        </h2>
+        <p className="mt-1 text-label text-sub">한 번 로그인해 두면 다음부터 생년월일 입력 없이 바로 열려요. 다른 휴대폰이나 인스타에서 열어도 그대로예요.</p>
+        <KakaoLoginBox className="mt-3" label="카카오로 3초 만에 시작" remember from="home" />
       </section>
     );
+    return slot === 'hero' ? box : <div className="wrap pt-6">{box}</div>;
   }
   return (
     <section ref={ref} className="wrap scroll-mt-16 pt-8" aria-labelledby="login-h">
@@ -195,15 +192,14 @@ export function HomeLogin({ quiet = false }: { quiet?: boolean }) {
         </button>
       </div>
       {login.saved ? (
-        <div className="mt-3 flex items-center gap-2 border-y border-line">
-          <a href={login.saved} className="min-w-0 flex-1 py-3.5 text-ui font-semibold text-ink">
-            저장한 내 사주
-            <span className="ml-2 text-cap font-normal text-accent">바로 보기</span>
+        <>
+          <a href={login.saved} className="btn-primary mt-3 w-full" data-open-mine>
+            내 사주 바로 보기
           </a>
-          <button type="button" className="shrink-0 px-2 py-3 text-cap text-sub" disabled={busy} onClick={() => void run(dropMine, '지우지 못했어요. 잠시 뒤 다시 눌러 주세요.')}>
-            지우기
+          <button type="button" className="tap mt-2 block text-cap text-sub underline" disabled={busy} onClick={() => void run(dropMine, '지우지 못했어요. 잠시 뒤 다시 눌러 주세요.')}>
+            저장한 내 사주 지우기
           </button>
-        </div>
+        </>
       ) : (
         <p className="mt-1 text-label text-sub">산 리포트는 이 계정에 이어져 있어요. 사주를 본 뒤 풀이 끝의 ‘내 사주로 저장’을 누르면 다음부터 입력 없이 바로 볼 수 있어요.</p>
       )}

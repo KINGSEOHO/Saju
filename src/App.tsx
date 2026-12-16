@@ -302,10 +302,12 @@ const PROOF: [string, string, string][] = [
 
 function Home() {
   const year = seasonYear();
+  const hasRecent = loadRecent().length > 0;
   return (
     <>
+      {!TOSS && <HomeLogin slot="first" hasRecent={hasRecent} />}
       <RecentList />
-      {!TOSS && <HomeLogin quiet={loadRecent().length === 0} />}
+      {!TOSS && <HomeLogin slot="list" hasRecent={hasRecent} />}
       <div className="wrap pt-10 pb-4">
         <h1 className="text-display text-ink">
           계산은 검증했고,
@@ -345,6 +347,7 @@ function Home() {
             </div>
           </div>
         )}
+        {!TOSS && <HomeLogin slot="hero" hasRecent={hasRecent} />}
 
         <section className="mt-12" aria-labelledby="sample-h">
           <h2 id="sample-h" className="text-title2 text-ink">
