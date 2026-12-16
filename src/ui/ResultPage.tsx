@@ -13,6 +13,7 @@ import { requestBuyAll } from '../lib/buyAll.ts';
 import { STORAGE } from '../lib/storageKeys.ts';
 import { inputToDraft, saveDraft } from '../lib/birthDraft.ts';
 import { encodeInput } from '../lib/share.ts';
+import { SaveMine } from './KakaoLogin.tsx';
 import { CONCERNS, concernsFor, type ConcernId } from '../report/concernList.ts';
 import { crossReport } from '../report/cross.ts';
 import { generateReport, type Report } from '../report/generate.ts';
@@ -540,6 +541,7 @@ export default function Result({ input }: { input: BirthInput }) {
           )}
         </div>
       </div>
+      {!TOSS && <SaveMine hash={`#/r?${encodeInput(input)}`} />}
 
       <section className="mt-6 rounded-2xl border border-paper-edge bg-paper px-5 py-9 text-center" aria-labelledby="conclusion">
         <h1 id="conclusion" className="text-display text-ink">

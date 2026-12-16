@@ -43,6 +43,10 @@ export const STORAGE = {
   tossGranted: 'mg_toss_granted_v1',
   /** 손님이 넣은 할인 코드 (lib/promo.ts) */
   promo: 'mg_promo_v1',
+  /** 카카오 로그인 — 로그인 표와 저장한 내 사주 주소 (lib/login.ts) */
+  login: 'mg_login_v1',
+  /** 카카오 로그인 화면에 다녀오는 동안 — 확인값과 돌아갈 화면 */
+  loginReturn: 'mg_login_return_v1',
 } as const;
 
 /** 사람·날짜마다 이름이 달라지는 기록의 앞부분 */

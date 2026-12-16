@@ -23,6 +23,7 @@ import { applyPromo, notePromoUsed, promoOn } from '../lib/promo.ts';
 import { PROMO, promoLive } from '../config/plans.ts';
 import { track, type FunnelMeta } from '../lib/funnel.ts';
 import { Veil } from './common.tsx';
+import { KakaoLoginBox } from './KakaoLogin.tsx';
 import type { ConcernId } from '../report/concernList.ts';
 
 /** 결제 버튼·확인 창을 보여 줘도 되는지 — 시안이거나, 베타가 끝나 실제로 팔 때만 */
@@ -352,6 +353,7 @@ function History({ onNew, onRestore, onNo }: { onNew: () => void; onRestore: () 
           처음 결제해요
         </button>
       </div>
+      <KakaoLoginBox className="mt-4 border-t border-line pt-4" label="카카오로 로그인해서 불러오기" />
       <button type="button" className="link mx-auto mt-3 block text-label" onClick={onNo}>
         취소
       </button>

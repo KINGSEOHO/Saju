@@ -43,6 +43,8 @@ jobs:
           VITE_BIZ_HOURS: ${{ vars.BIZ_HOURS || secrets.BIZ_HOURS }}
           # 결제 (공개돼도 되는 값만 — 포트원 API Secret은 결제 함수 비밀값에만). 결제 전(BETA_FREE)에는 쓰이지 않는다
           VITE_PAY_API: ${{ vars.PAY_API }}
+          # 카카오 로그인 — REST API 키(공개돼도 되는 값). 비어 있으면 로그인 버튼이 나오지 않는다
+          VITE_KAKAO_REST_KEY: ${{ vars.KAKAO_REST_KEY }}
           VITE_PORTONE_STORE_ID: ${{ vars.PORTONE_STORE_ID }}
           VITE_PORTONE_CHANNEL_KEY: ${{ vars.PORTONE_CHANNEL_KEY }}
           VITE_PORTONE_TEST_CHANNEL_KEY: ${{ vars.PORTONE_TEST_CHANNEL_KEY }}
