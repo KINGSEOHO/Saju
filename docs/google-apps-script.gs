@@ -73,7 +73,9 @@ var TOPICS = ['wrong', 'bug', 'idea', 'other'];
 // 단계별 측정: 접속 → 결과 봄 → 고민 펼침 → (궁합 결과) → 상세·가격 화면 봄 → 결제 버튼 → 결제 완료
 var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid', 'pay_back', 'pay_cancel', 'pay_fail',
   // 무료 화면을 어디까지 봤는지 (2026-12): 질문 답 · 카드 뒤집기 · 카드 풀이 열기 · 웹툰 회차 · 웹툰 마지막 컷
-  'hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
+  'hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end',
+  // 카카오 로그인 (2026-12): 버튼 누름 · 마침 · 다른 창으로 돌아와 끊김
+  'login_start', 'login_done', 'login_fail'];
 
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

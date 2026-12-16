@@ -16,18 +16,21 @@ import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
-export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop | Play;
+export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'paid' | Drop | Play | LoginStep;
 /**
  * 무료 화면을 어디까지 즐겼는지 — 질문에 답함(hit_answer: 몇 번째 · 답) · 카드 뒤집음(card_flip) · 카드 풀이 엶(card_open) ·
  * 웹툰 회차 엶(toon_ep) · 그 회차의 마지막 컷까지 봄(toon_end). 단계별 표에는 넣지 않는다.
  */
 export type Play = 'hit_answer' | 'card_flip' | 'card_open' | 'toon_ep' | 'toon_end';
 export const PLAY_EVENTS: Play[] = ['hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
+/** 카카오 로그인 — 버튼 누름(login_start: 어느 자리) · 마침(login_done) · 다른 창으로 돌아와 끊김(login_fail). 단계별 표에는 넣지 않는다 */
+export type LoginStep = 'login_start' | 'login_done' | 'login_fail';
+export const LOGIN_EVENTS: LoginStep[] = ['login_start', 'login_done', 'login_fail'];
 /** 결제 버튼을 누른 뒤 빠져나간 경우 — 금액 확인 창을 결제 전에 닫음(pay_back) · 결제창을 닫음(pay_cancel) · 결제나 확인이 안 됨(pay_fail). 단계별 표에는 넣지 않고 따로 센다 */
 export type Drop = 'pay_back' | 'pay_cancel' | 'pay_fail';
 export const DROP_EVENTS: Drop[] = ['pay_back', 'pay_cancel', 'pay_fail'];
 /** 서버·시트가 받는 이벤트 종류 (docs/google-apps-script.gs, server/index.mjs와 같게) */
-export const FUNNEL_EVENTS: Exclude<Step, Drop | Play>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
+export const FUNNEL_EVENTS: Exclude<Step, Drop | Play | LoginStep>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 
 export type FunnelMeta = Record<string, string | number | boolean>;
 
@@ -134,6 +137,9 @@ export const STEP_LABEL: Record<Step, string> = {
   card_open: '카드 풀이 엶',
   toon_ep: '웹툰 회차 엶',
   toon_end: '웹툰 마지막 컷',
+  login_start: '카카오 로그인 누름',
+  login_done: '카카오 로그인 마침',
+  login_fail: '카카오 로그인 끊김',
 };
 
 export const ITEM_LABEL: Record<string, string> = {

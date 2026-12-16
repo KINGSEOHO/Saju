@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { PAY_API, PAY_LIVE } from '../config/backend.ts';
 import { PAYWALL_DEMO } from '../config/plans.ts';
 import { TOSS } from '../config/toss.ts';
+import { track } from './funnel.ts';
 import { STORAGE } from './storageKeys.ts';
 
 const KAKAO_REST_KEY = (import.meta.env.VITE_KAKAO_REST_KEY as string | undefined) ?? '';
@@ -24,7 +25,7 @@ export interface Login {
   exp: number;
   /** 저장한 내 사주 (결과 주소) */
   saved?: string | null;
-  /** '내 정보 기억하기'에 동의하고 로그인함 — 로그인 뒤 처음 여는 사주를 내 사주로 저장한다 (저장하면 꺼진다) */
+  /** '내 정보 기억하기'에 동의하고 로그인함 — 사주를 열 때 내 사주인지 묻고, '네'라고 하면 저장한다 (저장하면 꺼진다) */
   remember?: boolean;
 }
 
@@ -32,6 +33,8 @@ export interface Login {
 export interface LoginNote {
   title: string;
   text?: string;
+  /** 이 창에서 바로 다시 로그인할 버튼을 함께 보여 준다 */
+  retry?: boolean;
 }
 
 const NOTE = 'mg-login-note';
@@ -107,6 +110,8 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 interface Return {
   state: string;
   hash: string;
+  /** 어느 자리의 버튼에서 시작했는지 (측정용) */
+  from?: string;
   /** 로그인하고 나서 바로 저장할 내 사주 (동의하고 누른 경우에만) */
   save?: string;
   /** '내 정보 기억하기'를 고르고 로그인함 */
@@ -115,18 +120,23 @@ interface Return {
 
 /**
  * 카카오 로그인 화면으로 간다. save: 돌아와서 내 사주로 저장할 결과 주소 (손님이 저장에 동의하고 눌렀을 때만 넘긴다).
- * remember: '내 정보 기억하기'에 동의함 — 이미 저장한 사주가 없으면, 로그인 뒤 처음 여는 사주를 저장한다
+ * remember: '내 정보 기억하기'에 동의함 — 이미 저장한 사주가 없으면, 로그인 뒤 사주를 열 때 내 사주인지 묻는다.
+ * from: 어느 자리의 버튼인지 (측정용 — home · result · code · restore · retry)
  */
-export function startLogin(save?: string, remember = false) {
+export function startLogin(save?: string, remember = false, from = '') {
+  track('login_start', { from }, false);
   if (LOGIN_DEMO) {
     write(STORAGE.login, { token: 'demo', exp: Date.now() + 180 * 86400_000, saved: save ?? read<Login>(STORAGE.login)?.saved ?? null, ...(remember && !save ? { remember: true } : {}) });
     changed();
-    note({ title: '카카오로 로그인했어요', text: `시안이라 실제 카카오 화면은 열리지 않아요.${save ? ' 내 사주도 저장했어요.' : remember ? ' 이제 사주를 보면 내 사주로 기억해 둘게요.' : ''}` });
+    note({ title: '카카오로 로그인했어요', text: `시안이라 실제 카카오 화면은 열리지 않아요.${save ? ' 내 사주도 저장했어요.' : remember ? ' 이제 사주를 열면 내 사주인지 한 번 물어볼게요.' : ''}` });
+    track('login_done', { from }, false);
     return;
   }
   const state = `mgk${crypto.getRandomValues(new Uint32Array(2)).join('')}`;
-  write(STORAGE.loginReturn, { state, hash: location.hash, ...(save ? { save } : {}), ...(remember ? { remember: true } : {}) } satisfies Return);
-  location.assign(`https://kauth.kakao.com/oauth/authorize?${new URLSearchParams({ client_id: KAKAO_REST_KEY, redirect_uri: redirectUri(), response_type: 'code', state })}`);
+  write(STORAGE.loginReturn, { state, hash: location.hash, from, ...(save ? { save } : {}), ...(remember ? { remember: true } : {}) } satisfies Return);
+  // 단계 기록이 나갈 틈을 잠깐 준 뒤 카카오로 넘어간다
+  const go = () => location.assign(`https://kauth.kakao.com/oauth/authorize?${new URLSearchParams({ client_id: KAKAO_REST_KEY, redirect_uri: redirectUri(), response_type: 'code', state })}`);
+  window.setTimeout(go, 150);
 }
 
 /** 카카오 로그인 화면에서 돌아왔을 때 — main.tsx가 화면을 그리기 전에 부른다 */
@@ -142,7 +152,11 @@ export function resumeLogin(): void {
   const kakaoCode = q.get('code');
   // 손님이 카카오 화면에서 취소했으면 아무 말 없이 돌아온다
   if (!kakaoCode) return;
-  if (!ret || ret.state !== state) return note({ title: '로그인을 마치지 못했어요', text: '로그인을 시작한 화면과 달라요. 다시 한 번 눌러 주세요.' });
+  // 카카오톡 앱을 거쳐 돌아오면서 다른 브라우저 창으로 열리면, 시작할 때 적어 둔 값이 이 창에는 없다
+  if (!ret || ret.state !== state) {
+    track('login_fail', { why: 'window' }, false);
+    return note({ title: '로그인을 마치지 못했어요', text: '카카오에서 돌아오면서 처음과 다른 창으로 열렸어요. 이 창에서 한 번만 더 눌러 주세요.', retry: true });
+  }
   void call('login', { kakaoCode, redirectUri: redirectUri(), code: myCode() })
     .then(async (r) => {
       if (!r.ok || typeof r.token !== 'string' || typeof r.code !== 'string') return note({ title: '로그인을 마치지 못했어요', text: '잠시 뒤에 다시 눌러 주세요. 구매 코드로도 불러올 수 있어요.' });
@@ -153,7 +167,7 @@ export function resumeLogin(): void {
         const s = await call('profile', { token: r.token, profile: ret.save, agree: true }).catch(() => ({ ok: false }) as Json);
         if (s.ok) saved = login.saved = ret.save;
       }
-      // 기억하기를 골랐고 저장한 사주가 아직 없으면, 다음에 여는 결과 화면이 저장한다 (ui/KakaoLogin.tsx SaveMine)
+      // 기억하기를 골랐고 저장한 사주가 아직 없으면, 다음에 여는 결과 화면이 내 사주인지 묻는다 (ui/KakaoLogin.tsx SaveMine)
       const willRemember = !!ret.remember && !saved;
       if (willRemember) login.remember = true;
       write(STORAGE.login, login);
@@ -168,9 +182,10 @@ export function resumeLogin(): void {
             : '이 카카오 계정으로 산 리포트는 아직 없어요.',
         r.merged ? `이 휴대폰에서 따로 산 ${Number(r.merged)}건도 합쳤어요.` : '',
         r.refund ? `두 곳에서 겹쳐 낸 ${won(Number(r.refund))}은 환불해 드려요.` : '',
-        willRemember ? '이제 사주를 보면 내 사주로 기억해 둘게요.' : '',
+        willRemember ? '이제 사주를 열면 내 사주인지 한 번 물어볼게요.' : '',
         ret.save ? (saved === ret.save ? '내 사주도 저장했어요.' : '내 사주는 저장하지 못했어요. 다시 눌러 주세요.') : '',
       ];
+      track('login_done', { from: ret.from ?? '', fresh: !!r.fresh }, false);
       note({ title: '카카오로 로그인했어요', text: parts.filter(Boolean).join(' ') });
     })
     .catch(() => note({ title: '로그인을 마치지 못했어요', text: '인터넷 연결을 확인하고 다시 눌러 주세요.' }))

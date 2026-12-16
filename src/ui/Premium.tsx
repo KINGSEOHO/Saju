@@ -353,7 +353,6 @@ function History({ onNew, onRestore, onNo }: { onNew: () => void; onRestore: () 
           처음 결제해요
         </button>
       </div>
-      <KakaoLoginBox className="mt-4 border-t border-line pt-4" label="카카오로 로그인해서 불러오기" />
       <button type="button" className="link mx-auto mt-3 block text-label" onClick={onNo}>
         취소
       </button>
@@ -458,6 +457,8 @@ function Redeem({
       <button type="submit" className="btn-primary mt-3 w-full" disabled={busy}>
         불러오기
       </button>
+      {/* 코드를 모르는 사람 — 카카오에 이어 둔 적이 있으면 로그인으로 찾는다 */}
+      <KakaoLoginBox className="mt-4 border-t border-line pt-4" label="카카오로 로그인해서 찾기" from="restore" />
       {onBack && (
         <button type="button" className="link mx-auto mt-3 block text-label" onClick={onBack}>
           돌아가기

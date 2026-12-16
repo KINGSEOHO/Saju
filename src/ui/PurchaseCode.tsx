@@ -177,12 +177,13 @@ export function PurchaseCodeDialog() {
             <p className="mt-3 text-left text-cap leading-relaxed text-sub">카카오 계정에도 이어져 있어요. 코드를 잃어버려도 카카오로 로그인하면 열려요.</p>
           ) : (
             <div className="mt-4 rounded-xl border border-line px-4 py-3 text-left">
-              <p className="text-label font-semibold text-ink">코드를 외우기 번거롭다면</p>
-              <p className="mt-1 text-cap text-sub">카카오로 로그인해 두면 다른 휴대폰에서도 코드 없이 열려요.</p>
-              <KakaoLoginBox className="mt-3" label="카카오에 이어 두기" />
+              <p className="text-label font-semibold text-ink">코드 대신 카카오로 열기</p>
+              <p className="mt-1 text-cap text-sub">코드를 잃어버려도 카카오로 로그인하면 이 리포트가 그대로 열려요.</p>
+              <KakaoLoginBox className="mt-3" label="카카오로 로그인해 두기" from="code" />
             </div>
           ))}
-        <button ref={okRef} type="button" className="btn-primary mt-5 w-full" onClick={() => setShown(null)}>
+        {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이 큰 버튼이다 */}
+        <button ref={okRef} type="button" className={`${LOGIN_ON && !login ? 'btn-secondary mt-3' : 'btn-primary mt-5'} w-full`} onClick={() => setShown(null)}>
           저장했어요
         </button>
       </div>

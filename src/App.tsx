@@ -17,7 +17,7 @@ import { BusinessFooter, Legal, type LegalDoc } from './ui/Legal.tsx';
 import { ImageSheet } from './ui/ImageSheet.tsx';
 import { ReviewBanner } from './ui/ReviewBanner.tsx';
 import { PurchaseCodeDialog } from './ui/PurchaseCode.tsx';
-import { HomeLogin, LoginNoteDialog } from './ui/KakaoLogin.tsx';
+import { HomeLogin, LoginHeaderButton, LoginNoteDialog } from './ui/KakaoLogin.tsx';
 
 // 결과 화면은 사주 계산 엔진을 함께 쓰는 큰 덩어리라 따로 불러온다 — 첫 화면(소개·입력)이 먼저 뜨게.
 // 페이지를 열어 둔 사이 새 버전이 배포되면 예전 파일을 못 찾을 수 있어, 그때는 새로고침을 안내한다.
@@ -146,6 +146,7 @@ export default function App() {
           )}
           <div className="flex items-center gap-4">
             <TextSize />
+            {!TOSS && <LoginHeaderButton />}
             {route.name === 'result' && (
               <button
                 type="button"
@@ -304,7 +305,7 @@ function Home() {
   return (
     <>
       <RecentList />
-      {!TOSS && <HomeLogin />}
+      {!TOSS && <HomeLogin quiet={loadRecent().length === 0} />}
       <div className="wrap pt-10 pb-4">
         <h1 className="text-display text-ink">
           계산은 검증했고,
