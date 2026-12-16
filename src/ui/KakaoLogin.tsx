@@ -52,6 +52,24 @@ export function KakaoLoginBox({
   if (!LOGIN_ON || login) return null;
   return (
     <div className={className}>
+      {/* 칸이 둘일 때만 — 한 번에 체크할 수 있게 하되, 아래 칸은 따로따로 고칠 수 있다 (처음에는 아무것도 체크돼 있지 않다) */}
+      {(save || remember) && (
+        <label htmlFor={`${id}a`} className="mb-2 flex items-center gap-2 border-b border-line pb-2 text-left text-label font-semibold text-ink">
+          <input
+            id={`${id}a`}
+            type="checkbox"
+            className="size-4 shrink-0 accent-[var(--c-accent)]"
+            checked={ok && opt}
+            onChange={(e) => {
+              setOk(e.target.checked);
+              setOpt(e.target.checked);
+              setWarn(false);
+            }}
+            data-agree-all
+          />
+          모두 동의 (선택 포함)
+        </label>
+      )}
       <label htmlFor={id} className="flex items-start gap-2 text-left text-cap text-sub">
         <input
           id={id}
