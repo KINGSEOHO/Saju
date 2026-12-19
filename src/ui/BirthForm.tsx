@@ -14,6 +14,7 @@ import { BackIcon, BottomBar } from './common.tsx';
 import { JobPicker } from './JobPicker.tsx';
 import { markFreshResult } from '../lib/freshResult.ts';
 import { goMatchWanted } from '../lib/goMatch.ts';
+import { invited } from '../lib/invite.ts';
 
 export const FLOW_STEPS = 5;
 
@@ -213,7 +214,9 @@ export function BirthFlow({ step }: { step: number }) {
       <div className="wrap pb-36">
         {step === 1 && goMatchWanted() && (
           <p className="mt-6 rounded-xl border border-paper-edge bg-paper px-4 py-3 text-label text-ink-2" data-go-match-note>
-            궁합은 두 사람의 사주를 나란히 놓고 봐요. 먼저 내 생일을 넣으면, 바로 다음에 상대 생일을 넣는 칸이 열려요.
+            {invited()
+              ? '궁합을 물어본 분의 생일은 이미 들어 있어요. 내 생일만 넣으면 둘의 궁합이 바로 나와요.'
+              : '궁합은 두 사람의 사주를 나란히 놓고 봐요. 먼저 내 생일을 넣으면, 바로 다음에 상대 생일을 넣는 칸이 열려요.'}
           </p>
         )}
         {step === 1 && (

@@ -45,6 +45,7 @@ describe('이용자 기록 이름표는 바뀌지 않는다', () => {
       eventSeen: 'mg_event_seen_v1',
       payFull: 'mg_pay_full_v1',
       go: 'mg_go_v1',
+      invite: 'mg_invite_v1',
       textSize: 'mg_text_size_v1',
       source: 'mg_source_v1',
       buyer: 'mg_buyer_v1',

@@ -13,6 +13,8 @@ import { EL_COLOR, Toon } from '../comic/toon.tsx';
 import type { Actor } from '../comic/types.ts';
 import { BRANCHES, STEMS, type SajuAnalysis } from '../engine/index.ts';
 import { send, sessionId } from '../lib/api.ts';
+import { track as trackStep } from '../lib/funnel.ts';
+import { inviteUrl } from '../lib/invite.ts';
 import { copySiteLink, shareKakao, shareLink, siteUrl } from '../lib/kakao.ts';
 import { tagged } from '../lib/source.ts';
 import { externalHint, IN_APP_NAME, inApp, openExternal } from '../lib/inapp.ts';
@@ -270,6 +272,8 @@ export interface ShareKit {
   /** 사진을 띄울 때 제목 */
   title: string;
   kakao: { title: string; description: string; campaign?: string; button?: string };
+  /** 어느 공유 묶음인지 (측정용 — card: 내 사주 카드 · couple: 궁합 결과) */
+  kind?: string;
   /** 카카오톡으로 보내기를 맨 위 큰 버튼으로 (궁합 결과 — 상대에게 보내기) */
   kakaoFirst?: string;
 }
@@ -279,7 +283,11 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
   const [busy, setBusy] = useState<'' | 'save' | 'insta' | 'kakao'>('');
   const [msg, setMsg] = useState('');
   const app = inApp();
-  const track = () => send('events', { sessionId: sessionId(), type: 'share' });
+  // via: 어느 길로 보냈는지 (kakao · sheet · link · insta · save)
+  const track = (via: string) => {
+    void send('events', { sessionId: sessionId(), type: 'share' });
+    trackStep('share_click', { item: kit.kind ?? 'card', offer: via }, false);
+  };
   const { makeStory, makeSquare, keyNow, file, title } = kit;
 
   // 공유 창은 누른 직후에 열어야 해서(특히 아이폰) 사진을 미리 만들어 둔다. 내용이 바뀌면 누를 때 새로 만든다.
@@ -320,7 +328,7 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
       const copied = await copySite();
       if (r === 'downloaded' || r === 'shared') setMsg(`사진을 저장했어요. ${linkTip(copied)}`);
       if (r === 'shown') setMsg(linkTip(copied));
-      if (r !== 'cancelled') track();
+      if (r !== 'cancelled') track('save');
     } catch {
       setMsg('이미지를 만들지 못했어요.');
     }
@@ -337,11 +345,11 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
         // 앱 안 브라우저는 공유 창을 못 쓰니 사진을 띄워 저장하게 한다
         showImage(blob, title, '저장한 뒤 인스타그램 앱 → 스토리에서 이 사진을 골라 주세요.');
         setMsg(linkTip(copied));
-        track();
+        track('insta');
       } else if (navigator.canShare?.({ files: [f] })) {
         try {
           await navigator.share({ files: [f] });
-          track();
+          track('insta');
           if (copied) setMsg(linkTip(true));
         } catch (e) {
           if (!(e instanceof DOMException && e.name === 'AbortError')) throw e;
@@ -349,7 +357,7 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
       } else {
         downloadBlob(blob, file);
         setMsg(`이 기기에서는 바로 넘길 수 없어 사진으로 저장했어요. 인스타그램 앱 → 스토리에서 저장한 사진을 골라 주세요. ${linkTip(copied)}`);
-        track();
+        track('insta');
       }
     } catch {
       setMsg('이미지를 만들지 못했어요.');
@@ -368,7 +376,7 @@ export function ShareButtons({ kit }: { kit: ShareKit }) {
     const r = await shareKakao({ ...kit.kakao, image });
     if (r === 'copied') setMsg('공유할 문구와 링크를 복사했어요. 카카오톡 대화방에 붙여 넣어 주세요.');
     if (r === 'failed') setMsg('공유하지 못했어요. 주소창의 링크를 직접 보내 주세요.');
-    if (r !== 'cancelled' && r !== 'failed') track();
+    if (r !== 'cancelled' && r !== 'failed') track(r === 'copied' ? 'link' : r);
     setBusy('');
   };
 
@@ -433,8 +441,44 @@ export function ShareSection({ a, d }: { a: SajuAnalysis; d: StoryData }) {
       </h2>
       <p className="mt-1 text-center text-label text-sub">명경이가 털어 본 내 사주를 한 장으로 만들어 드려요. 생년월일과 시간은 넣지 않아요.</p>
       <ShareButtons kit={kit} />
+      {!TOSS && <MatchInvite a={a} />}
       <InviteFriend />
     </section>
+  );
+}
+
+/**
+ * 친구·연인에게 궁합 물어보기 — 내 생일이 든 초대 링크를 보낸다 (lib/invite.ts). 받은 사람은 자기 생일만 넣으면 둘의 궁합이 나온다.
+ * 링크에 무엇이 담기는지 버튼 아래에 늘 적어 둔다. 이름은 넣지 않는다.
+ */
+function MatchInvite({ a }: { a: SajuAnalysis }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ask = async () => {
+    setBusy(true);
+    setNote('');
+    const r = await shareKakao({
+      title: '우리 궁합 궁금해서 보내봤어',
+      description: '나 사주 봤는데 우리 궁합이 궁금해. 생일만 넣으면 바로 나와.',
+      button: '내 생일 넣고 궁합 보기',
+      link: (source) => inviteUrl(siteUrl(), a.input, source),
+    });
+    if (r === 'copied') setNote('초대 문구와 링크를 복사했어요. 카카오톡 대화방에 붙여 넣어 주세요.');
+    if (r === 'failed') setNote('보내지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    if (r !== 'cancelled' && r !== 'failed') trackStep('share_click', { item: 'invite', offer: r === 'copied' ? 'link' : r }, false);
+    setBusy(false);
+  };
+  return (
+    <div className="panel mt-6 text-center" data-match-invite>
+      <p className="text-title3 font-bold text-ink">둘의 궁합, 상대가 직접 넣어 보게 하기</p>
+      <p className="mt-1 text-label text-sub">링크를 받은 사람이 자기 생일만 넣으면 둘의 궁합이 바로 나와요.</p>
+      <button type="button" className="btn-primary mt-4 w-full" onClick={() => void ask()} disabled={busy}>
+        친구·연인한테 궁합 물어보기
+      </button>
+      <p className="mt-2 text-left text-cap text-sub" aria-live="polite">
+        {note || '이 링크에는 내 성별·생년월일·태어난 시각·태어난 곳이 담겨서, 받은 사람이 볼 수 있어요. 이름은 넣지 않아요. 카카오톡으로 보내면 링크가 카카오를 거쳐요.'}
+      </p>
+    </div>
   );
 }
 

@@ -78,7 +78,9 @@ var EVENTS = ['analyze', 'share', 'print', 'premium_interest', 'visit', 'concern
   // 무료 화면을 어디까지 봤는지 (2026-12): 질문 답 · 카드 뒤집기 · 카드 풀이 열기 · 웹툰 회차 · 웹툰 마지막 컷
   'hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end',
   // 카카오 로그인 (2026-12): 버튼 누름 · 마침 · 다른 창으로 돌아와 끊김
-  'login_start', 'login_done', 'login_fail'];
+  'login_start', 'login_done', 'login_fail',
+  // 공유 (2026-12): 공유 버튼으로 보냄(어느 버튼 · 어느 길) · 궁합 초대 링크로 엶
+  'share_click', 'invite_open'];
 
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

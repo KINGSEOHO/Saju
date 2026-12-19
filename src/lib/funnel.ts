@@ -17,7 +17,7 @@ import { send, sessionId } from './api.ts';
 import { pixel } from './pixel.ts';
 import { sourceMeta } from './source.ts';
 
-export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'pay_open' | 'paid' | Drop | Play | LoginStep;
+export type Step = 'visit' | 'analyze' | 'concern_open' | 'match_result' | 'detail_view' | 'lock_view' | 'pay_click' | 'pay_open' | 'paid' | Drop | Play | LoginStep | ShareStep;
 /**
  * 결제 단계 — 결제 버튼(pay_click) → 확인 창에서 '결제하기'를 눌러 결제창을 엶(pay_open) → 결제 완료(paid) 또는 빠져나감(Drop).
  * 이 기록에는 지금 앱 안 브라우저 종류(app)를 꼭 붙인다 — 결제창에서 다른 브라우저로 돌아온 경우도 알 수 있게.
@@ -31,6 +31,9 @@ export const PAY_META_FROM = Date.UTC(2026, 11, 22, 15);
  */
 export type Play = 'hit_answer' | 'card_flip' | 'card_open' | 'toon_ep' | 'toon_end';
 export const PLAY_EVENTS: Play[] = ['hit_answer', 'card_flip', 'card_open', 'toon_ep', 'toon_end'];
+/** 공유 — 공유 버튼을 눌러 실제로 보냄(share_click: item 어느 버튼 · offer 어느 길 kakao/sheet/link/insta/save) · 궁합 초대 링크로 사이트를 엶(invite_open). 단계별 표에는 넣지 않는다 */
+export type ShareStep = 'share_click' | 'invite_open';
+export const SHARE_EVENTS: ShareStep[] = ['share_click', 'invite_open'];
 /** 카카오 로그인 — 버튼 누름(login_start: 어느 자리) · 마침(login_done) · 다른 창으로 돌아와 끊김(login_fail). 단계별 표에는 넣지 않는다 */
 export type LoginStep = 'login_start' | 'login_done' | 'login_fail';
 export const LOGIN_EVENTS: LoginStep[] = ['login_start', 'login_done', 'login_fail'];
@@ -38,7 +41,7 @@ export const LOGIN_EVENTS: LoginStep[] = ['login_start', 'login_done', 'login_fa
 export type Drop = 'pay_back' | 'pay_cancel' | 'pay_fail';
 export const DROP_EVENTS: Drop[] = ['pay_back', 'pay_cancel', 'pay_fail'];
 /** 서버·시트가 받는 이벤트 종류 (docs/google-apps-script.gs, server/index.mjs와 같게) */
-export const FUNNEL_EVENTS: Exclude<Step, Drop | Play | LoginStep>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
+export const FUNNEL_EVENTS: Exclude<Step, Drop | Play | LoginStep | ShareStep>[] = ['visit', 'analyze', 'concern_open', 'match_result', 'detail_view', 'lock_view', 'pay_click', 'paid'];
 
 export type FunnelMeta = Record<string, string | number | boolean>;
 
@@ -159,6 +162,8 @@ export const STEP_LABEL: Record<Step, string> = {
   login_start: '카카오 로그인 누름',
   login_done: '카카오 로그인 마침',
   login_fail: '카카오 로그인 끊김',
+  share_click: '공유함',
+  invite_open: '궁합 초대 링크로 엶',
 };
 
 export const ITEM_LABEL: Record<string, string> = {

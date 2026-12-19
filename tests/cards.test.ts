@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { effectiveDate } from '../src/config/business.ts';
 import { CARDS_FROM, cardsLive, OFFER_RULES, PRICES } from '../src/config/plans.ts';
 import { cardsOffers, checkPurchase, concernOffers, entOf, overpaid, purchaseLabel, purchaseOf, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
-import { LOGIN_EVENTS, PLAY_EVENTS } from '../src/lib/funnel.ts';
+import { LOGIN_EVENTS, PLAY_EVENTS, SHARE_EVENTS } from '../src/lib/funnel.ts';
 import { cleanPurchase, orderName } from '../server/pay/core.ts';
 import { headOf } from '../src/ui/Luck.tsx';
 
@@ -90,7 +90,7 @@ describe('다른 규칙과 섞이지 않게', () => {
   it('새 기록 이름을 시트 스크립트와 자체 서버가 모두 받는다', () => {
     const gas = readFileSync(new URL('../docs/google-apps-script.gs', import.meta.url), 'utf8');
     const server = readFileSync(new URL('../server/index.mjs', import.meta.url), 'utf8');
-    for (const e of [...PLAY_EVENTS, ...LOGIN_EVENTS]) {
+    for (const e of [...PLAY_EVENTS, ...LOGIN_EVENTS, ...SHARE_EVENTS]) {
       expect(gas, e).toContain(`'${e}'`);
       expect(server, e).toContain(`'${e}'`);
     }

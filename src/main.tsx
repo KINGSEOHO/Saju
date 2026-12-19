@@ -6,6 +6,7 @@ import './index.css';
 import { captureSource } from './lib/source.ts';
 import { capturePromo } from './lib/promo.ts';
 import { captureGo } from './lib/goMatch.ts';
+import { captureInvite } from './lib/invite.ts';
 import { applyTextSize, loadTextSize } from './lib/textSize.ts';
 import { STORAGE } from './lib/storageKeys.ts';
 
@@ -13,6 +14,8 @@ applyTextSize(loadTextSize());
 captureSource();
 capturePromo();
 captureGo();
+// 궁합 초대 링크로 들어왔으면 보낸 사람을 상대 칸에 넣고, 초대로 연 방문을 한 번 남긴다
+if (captureInvite()) void import('./lib/funnel.ts').then((m) => m.track('invite_open', {}, false));
 
 // 휴대폰 결제창에서 돌아왔으면 결제 확인을 마저 하고 결제하던 화면으로 — 그때만 결제 코드를 불러온다 (첫 화면을 가볍게)
 if (location.search.includes('pay_return')) void import('./lib/payApi.ts').then((m) => m.resumePayment());

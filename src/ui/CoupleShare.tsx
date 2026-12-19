@@ -203,6 +203,7 @@ export function CoupleShare({ a, b, r, relation }: { a: SajuAnalysis; b: SajuAna
       campaign: 'match',
       button: '우리 궁합 나도 보기',
     },
+    kind: 'couple',
     kakaoFirst: '상대에게 결과 보내기',
   };
   return (

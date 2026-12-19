@@ -54,11 +54,18 @@ export function siteUrl(): string {
 export type ShareResult = 'kakao' | 'sheet' | 'copied' | 'cancelled' | 'failed';
 
 /** image: 이 사람만의 카드 사진 — 카카오에 올려 메시지 사진으로 쓰고, 실패하면 사이트 기본 미리보기 사진 */
-export async function shareKakao(o: { title: string; description: string; image?: File; campaign?: string; /** 메시지 아래 버튼 글자 */ button?: string }): Promise<ShareResult> {
+export async function shareKakao(o: {
+  title: string;
+  description: string;
+  image?: File;
+  campaign?: string;
+  /** 메시지 아래 버튼 글자 */ button?: string;
+  /** 보낼 주소를 따로 만든다 (궁합 초대 링크) — source: kakao · share_sheet · copy */ link?: (source: string) => string;
+}): Promise<ShareResult> {
   // 토스 미니앱에서는 카카오 SDK(우리 사이트 주소로 등록됨)를 쓰지 않고 토스 링크를 휴대폰 공유 창으로 보낸다
   if (TOSS) return tossShare(`${o.title}\n${o.description}`);
   const url = siteUrl();
-  const link = tagged(url, 'kakao', o.campaign);
+  const link = o.link ? o.link('kakao') : tagged(url, 'kakao', o.campaign);
   const k = await loadKakao();
   if (k) {
     let img = { imageUrl: `${url}og.png`, imageWidth: 1200, imageHeight: 630 };
@@ -81,23 +88,23 @@ export async function shareKakao(o: { title: string; description: string; image?
       /* 아래 방법으로 */
     }
   }
-  return shareLink(`${o.title}\n${o.description}`, o.campaign);
+  return shareLink(`${o.title}\n${o.description}`, o.campaign, o.link);
 }
 
 /** 휴대폰 공유 창 → 없으면 링크 복사 */
-export async function shareLink(text: string, campaign?: string): Promise<ShareResult> {
+export async function shareLink(text: string, campaign?: string, link?: (source: string) => string): Promise<ShareResult> {
   if (TOSS) return tossShare(text);
   const url = siteUrl();
   if (navigator.share) {
     try {
-      await navigator.share({ title: '명경사주', text, url: tagged(url, 'share_sheet', campaign) });
+      await navigator.share({ title: '명경사주', text, url: link ? link('share_sheet') : tagged(url, 'share_sheet', campaign) });
       return 'sheet';
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
     }
   }
   try {
-    await navigator.clipboard.writeText(`${text}\n${tagged(url, 'copy', campaign)}`);
+    await navigator.clipboard.writeText(`${text}\n${link ? link('copy') : tagged(url, 'copy', campaign)}`);
     return 'copied';
   } catch {
     return 'failed';
