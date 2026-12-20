@@ -8,9 +8,9 @@ const person = (year: number, month: number, day: number, gender: 'male' | 'fema
   analyze({ gender, calendar: 'solar', year, month, day, hour: 9, minute: 0, longitude: 126.978, timeZone: 'Asia/Seoul' } as BirthInput, NOW);
 
 describe("'카드 전부 열기' 다음 한 가지", () => {
-  it('아직 일반 방문자에게는 켜지 않았어요 (켤 때는 사용자 허락을 받고 NEXT_LIVE를 바꿔요)', () => {
-    expect(NEXT_LIVE).toEqual({ a: false, b: false, c: false });
-    expect(nextOn('a') || nextOn('b') || nextOn('c')).toBe(false);
+  it('세 자리 모두 켜져 있어요 (2026-12-21 사용자 결정)', () => {
+    expect(NEXT_LIVE).toEqual({ a: true, b: true, c: true });
+    expect(nextOn('a') && nextOn('b') && nextOn('c')).toBe(true);
   });
 
   it('가장 큰 기운에 맞는 고민을 고르고, 까닭을 함께 말해요', () => {

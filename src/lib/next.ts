@@ -3,8 +3,8 @@
  *  - a: 웹툰 2화·3화의 마지막 컷 뒤 상자
  *  - b: 결제 완료 창의 맞춤 고민 한 가지
  *  - c: 결제 완료 창에서만 보여 주는 '다음 리포트 하나 반값'(기존 할인 코드)
- * 아직 실제 사이트에서는 켜지 않았다 — 시안에서만 보인다 (시안에서는 주소에 ?p7=ab 처럼 붙여 골라 볼 수 있다).
- * 켤 때는 NEXT_LIVE의 그 글자를 true로 바꾼다. 토스 안 미니앱에서는 쓰지 않는다.
+ * 2026-12-21부터 세 자리 모두 실제 사이트에서 켜져 있다 (사용자 결정). 끌 때는 NEXT_LIVE의 그 글자를 false로 바꾼다.
+ * 토스 안 미니앱에서는 쓰지 않는다. 시안에서는 주소에 ?p7=ab 처럼 붙여 골라 볼 수 있다.
  */
 import { useSyncExternalStore } from 'react';
 import { PAYWALL_DEMO } from '../config/plans.ts';
@@ -14,7 +14,7 @@ import type { ConcernId } from '../report/concernList.ts';
 import { STORAGE } from './storageKeys.ts';
 
 export type NextPart = 'a' | 'b' | 'c';
-export const NEXT_LIVE: Record<NextPart, boolean> = { a: false, b: false, c: false };
+export const NEXT_LIVE: Record<NextPart, boolean> = { a: true, b: true, c: true };
 
 /** 주소에 ?p7=ab 처럼 붙여 들어오면 이번 탭에서 그 파트를 미리 본다 (결제창에 다녀와도 이어지게 탭에 적어 둔다) */
 export function captureNextPreview(): void {
@@ -28,15 +28,13 @@ export function captureNextPreview(): void {
 
 export function nextOn(p: NextPart): boolean {
   if (TOSS) return false;
-  if (NEXT_LIVE[p]) return true;
-  // 실제 사이트에서는 ?p7= 미리보기도 아직 열지 않았다 (사용자 허락 전) — 시안에서만 본다
-  if (!PAYWALL_DEMO) return false;
+  if (!PAYWALL_DEMO) return NEXT_LIVE[p];
   try {
     // 시안에서는 모두 켜 두되, ?p7= 로 골라 볼 수도 있다
     const v = sessionStorage.getItem(STORAGE.nextPreview);
-    return v === null ? PAYWALL_DEMO : v.includes(p);
+    return v === null ? true : v.includes(p);
   } catch {
-    return PAYWALL_DEMO;
+    return true;
   }
 }
 
