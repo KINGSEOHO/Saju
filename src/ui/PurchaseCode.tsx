@@ -140,6 +140,8 @@ export function PurchaseCodeDialog() {
     reco.go(v);
   };
   const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+  /** 카카오로 로그인한 사람 — 구매 기록이 계정에 이어져 있어 코드를 저장하지 않아도 된다 (코드는 맨 아래 작은 글씨로만) */
+  const linked = LOGIN_ON && !!login;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center px-5" role="dialog" aria-modal="true" aria-labelledby="pay-code-title">
       {/* 바깥을 눌러도 닫히지 않는다 — 코드를 저장하고 '저장했어요'로 닫게 */}
@@ -152,20 +154,28 @@ export function PurchaseCodeDialog() {
         <h2 id="pay-code-title" className="mt-3 text-title3 font-bold text-ink">
           {shown?.title}
         </h2>
-        <p className="mt-1 text-label text-sub">{shown?.gift ? '코드가 두 개예요. 내 코드는 저장하고, 선물 코드는 친구에게 주세요.' : '아래 구매 코드를 꼭 저장해 주세요.'}</p>
-        <div className="panel mt-5 rounded-xl px-4 py-4 text-left" data-my-code>
-          <p className="flex flex-wrap items-center gap-2 text-label font-semibold text-ink">
-            <span className="tag-neg">내 것</span>
-            내 구매 코드
-          </p>
-          <p className="mt-1 text-cap text-sub">MG로 시작해요. 다른 휴대폰이나 브라우저에서 내 리포트를 다시 열 때 넣는 코드예요. 남에게 주지 마세요 — 이 코드를 넣은 사람에게도 내 리포트가 열려요.</p>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="font-mono text-title3 font-bold tracking-wider whitespace-nowrap text-ink select-all">{code}</span>
-            <button type="button" className="btn-small shrink-0" onClick={copy}>
-              {copied ? '복사했어요' : '복사'}
-            </button>
+        <p className="mt-1 text-label text-sub">
+          {linked
+            ? `카카오 계정에 이어 뒀어요. 코드를 따로 저장하지 않아도 돼요.${shown?.gift ? ' 아래 선물 코드는 친구에게 주세요.' : ''}`
+            : shown?.gift
+              ? '코드가 두 개예요. 내 코드는 저장하고, 선물 코드는 친구에게 주세요.'
+              : '아래 구매 코드를 꼭 저장해 주세요.'}
+        </p>
+        {!linked && (
+          <div className="panel mt-5 rounded-xl px-4 py-4 text-left" data-my-code>
+            <p className="flex flex-wrap items-center gap-2 text-label font-semibold text-ink">
+              <span className="tag-neg">내 것</span>
+              내 구매 코드
+            </p>
+            <p className="mt-1 text-cap text-sub">MG로 시작해요. 다른 휴대폰이나 브라우저에서 내 리포트를 다시 열 때 넣는 코드예요. 남에게 주지 마세요 — 이 코드를 넣은 사람에게도 내 리포트가 열려요.</p>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <span className="font-mono text-title3 font-bold tracking-wider whitespace-nowrap text-ink select-all">{code}</span>
+              <button type="button" className="btn-small shrink-0" onClick={copy}>
+                {copied ? '복사했어요' : '복사'}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
         {shown?.gift && <GiftBox code={shown.gift} />}
         {reco && (nextOn('b') || half !== null) && (
           <div className="mt-4 rounded-xl border border-accent/40 px-4 py-4 text-left" data-next-reco={reco.id}>
@@ -215,13 +225,17 @@ export function PurchaseCodeDialog() {
             </button>
           </div>
         )}
-        <p className="mt-4 text-left text-cap leading-relaxed text-sub">
-          기록이 지워졌을 때도 내 구매 코드를 넣으면 다시 결제하지 않고 열 수 있어요. 캡처하거나 메모에 붙여 두세요.
-        </p>
+        {linked ? (
+          <p className="mt-4 text-left text-cap leading-relaxed text-sub" data-code-small>
+            어느 휴대폰에서든 카카오로 로그인하면 산 리포트가 그대로 열려요. 구매 코드 <span className="font-mono text-ink-2 select-all">{code}</span>는 로그인이 안 될 때만 쓰면 돼요.
+          </p>
+        ) : (
+          <p className="mt-4 text-left text-cap leading-relaxed text-sub">
+            기록이 지워졌을 때도 내 구매 코드를 넣으면 다시 결제하지 않고 열 수 있어요. 캡처하거나 메모에 붙여 두세요.
+          </p>
+        )}
         {LOGIN_ON &&
-          (login ? (
-            <p className="mt-3 text-left text-cap leading-relaxed text-sub">카카오 계정에도 이어져 있어요. 코드를 잃어버려도 카카오로 로그인하면 열려요.</p>
-          ) : (
+          (login ? null : (
             <div className="mt-4 rounded-xl border border-line px-4 py-3 text-left">
               <p className="text-label font-semibold text-ink">코드 대신 카카오로 열기</p>
               <p className="mt-1 text-cap text-sub">코드를 잃어버려도 카카오로 로그인하면 이 리포트가 그대로 열려요.</p>
@@ -230,7 +244,7 @@ export function PurchaseCodeDialog() {
           ))}
         {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이, 이어 볼 리포트가 있으면 그 버튼이 큰 버튼이다 */}
         <button ref={okRef} type="button" className={`${(LOGIN_ON && !login) || reco ? 'btn-secondary mt-3' : 'btn-primary mt-5'} w-full`} onClick={() => setShown(null)}>
-          저장했어요
+          {linked ? '확인' : '저장했어요'}
         </button>
       </div>
     </div>,

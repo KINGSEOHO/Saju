@@ -23,6 +23,7 @@ import { GaeunDetail, GaeunTaste } from './Gaeun.tsx';
 import { monthLabel, monthTitle, upcomingMonths } from './Luck.tsx';
 import { CAN_PAY, Premium, useUnlock } from './Premium.tsx';
 import { PAY_LIVE } from '../config/backend.ts';
+import { LOGIN_ON, useLogin } from '../lib/login.ts';
 
 type Unlock = ReturnType<typeof useUnlock>;
 
@@ -505,6 +506,7 @@ function SampleReport({ id, now, love }: { id: ConcernId; now: number; love: Lov
 function CodeBox({ u }: { u: Unlock }) {
   const [copied, setCopied] = useState(false);
   const [gifts, setGifts] = useState<Gift[]>([]);
+  const login = useLogin();
   const n = u.purchases.length;
   useEffect(() => {
     if (!n) return;
@@ -519,6 +521,21 @@ function CodeBox({ u }: { u: Unlock }) {
   }, [n]);
   // 토스 미니앱에서는 구매 코드를 쓰지 않는다 (토스 계정으로 구분)
   if (TOSS || !u.account || !u.purchases.length) return null;
+  // 카카오로 로그인한 사람은 구매 기록이 계정에 이어져 있다 — 코드를 외우라고 하지 않고 작은 글씨로만 남긴다
+  if (LOGIN_ON && login)
+    return (
+      <div className="mb-6" data-code-linked>
+        <p className="text-label text-ink-2">
+          <b className="text-ink">카카오 계정에 이어져 있어요.</b> 어느 휴대폰에서든 카카오로 로그인하면 산 리포트가 그대로 열려요.
+        </p>
+        <p className="mt-1 text-cap text-sub">
+          구매 코드 <span className="font-mono select-all">{u.account.code}</span> · 로그인이 안 될 때만 쓰면 돼요.
+        </p>
+        {gifts.map((g) => (
+          <GiftBox key={g.code} code={g.code} used={g.used} />
+        ))}
+      </div>
+    );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(u.account!.code);
