@@ -53,8 +53,11 @@ export interface FunnelLogItem {
 
 /** 결과 화면이 알려 준 연령대 (10살 단위) — 그 뒤의 기록에 붙인다. 픽셀에는 보내지 않는다 */
 let ageGroup: number | null = null;
-export function setFunnelAge(age: number | null): void {
+/** 태어난 해(양력, 4자리) — 광고를 나이 구간별로 나눠 보려고 연령대보다 잘게 남긴다. 월·일·시각은 보내지 않는다. 픽셀에는 보내지 않는다 */
+let birthYear: number | null = null;
+export function setFunnelAge(age: number | null, year: number | null = null): void {
   ageGroup = age === null ? null : Math.floor(age / 10) * 10;
+  birthYear = year !== null && Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : null;
 }
 
 const SENT_KEY = 'mg_funnel_sent';
@@ -102,6 +105,7 @@ export function track(step: Step, meta: FunnelMeta = {}, once = true): void {
     }
   }
   if (live && ageGroup !== null) meta = { ...meta, ageGroup };
+  if (live && birthYear !== null) meta = { ...meta, birthYear };
   if (PAYWALL_DEMO) {
     const item = { step, meta, at: Date.now() };
     memLog.push(item);

@@ -82,7 +82,7 @@ const EVENT_TYPES = new Set(['share', 'print', 'premium_interest', 'pay_open', '
 // 사주 값(일간·신강약·용신 등)은 2026-11-30부터 받지 않는다
 const CHART_KEYS = ['gender', 'ageGroup', 'mbti', 'jobCat', 'strength', 'yongsin', 'confidence', 'timeKnown'];
 // 단계별 측정(이벤트)용 — 어느 고민 · 고른 선택지 · 금액
-const META_KEYS = [...CHART_KEYS, 'item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content', 'card', 'method', 'why'];
+const META_KEYS = [...CHART_KEYS, 'item', 'offer', 'amount', 'src', 'medium', 'app', 'ref', 'at', 'camp', 'content', 'card', 'method', 'why', 'birthYear'];
 
 const int15 = (v) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null);
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) || null : null);

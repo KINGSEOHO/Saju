@@ -416,7 +416,8 @@ export default function Result({ input }: { input: BirthInput }) {
     // 사주 값(일간 등)은 보내지 않는다 (2026-11-30부터)
     if (!('a' in result)) return;
     // 2026-12-04부터 결과 화면의 기록에 연령대(10살 단위)를 붙인다 — 생년월일은 보내지 않는다
-    setFunnelAge(result.a.age);
+    // 2026-12-20부터 태어난 해(양력 연도 4자리)도 붙인다 — 월·일·시각은 보내지 않는다
+    setFunnelAge(result.a.age, result.a.pillars.solarDate.year);
     // 성별은 전략에 쓰려고 남긴다 — 처리방침 '사이트를 쓸 때'에 적었다 (2026-12-15)
     track('analyze', { gender: input.gender }, false);
   }, [result, input.gender]);
