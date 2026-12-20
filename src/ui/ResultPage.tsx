@@ -31,6 +31,8 @@ import { ElementWheel } from './Charts.tsx';
 import { copySiteLink } from '../lib/kakao.ts';
 import { Chevron, Disclosure, Gloss, GLOSSARY, Lead, scrollMotion, Term } from './common.tsx';
 import { ConcernBridge } from './ConcernBridge.tsx';
+import { NextReco, ToonNext } from './NextStep.tsx';
+import { setVia, type Via } from '../lib/next.ts';
 import { DetailCards } from './DetailCards.tsx';
 import { popSheetState, pushSheetState, Sheet } from './Sheet.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
@@ -122,7 +124,7 @@ const GATED: Sec[] = ['luck', 'webtoon', 'mbti', 'job', 'cross', 'detail', 'char
  * locked — 카드가 잠겼을 때: 무료 앞부분 뒤에 '카드 전부 열기' 상자를 놓고, 나머지는 그리지 않는다.
  *   그 창에서는 고민 리포트(3,900원) 안내를 함께 보이지 않는다 — 값이 다른 두 버튼이 한 화면에 놓이지 않게.
  */
-function DetailContent({ id, a, report, onConcern, locked }: { id: Sec; a: SajuAnalysis; report: Report; onConcern: (c: ConcernId) => void; locked: boolean }) {
+function DetailContent({ id, a, report, onConcern, locked }: { id: Sec; a: SajuAnalysis; report: Report; onConcern: (c: ConcernId, via?: Via) => void; locked: boolean }) {
   const gate =
     locked && GATED.includes(id) ? (
       <Suspense fallback={null}>
@@ -152,7 +154,7 @@ function DetailContent({ id, a, report, onConcern, locked }: { id: Sec; a: SajuA
     case 'webtoon':
       return (
         <Suspense fallback={<Loading>웹툰을 그리는 중…</Loading>}>
-          <WebtoonPanel a={a} report={report} gate={gate} />
+          <WebtoonPanel a={a} report={report} gate={gate} after={gate ? undefined : (ep) => <ToonNext a={a} ep={ep} onGo={onConcern} />} />
         </Suspense>
       );
     case 'chart':
@@ -467,11 +469,14 @@ export default function Result({ input }: { input: BirthInput }) {
   const badgeOf = (id: Sec) => (!CARDS_LOCK ? undefined : id === 'report' ? '무료' : !cardsLocked ? '열림' : id === 'webtoon' ? '1화 무료' : '미리보기');
   if (intro) return <Analyzing a={a} onDone={() => setIntro(false)} />;
   const toggle = (id: RowId) => {
+    setVia(id);
     setOpen((cur) => (cur === id ? null : id));
     setJump({ id, n: Date.now() });
   };
   // 세부 풀이는 아래에서 올라오는 창으로, 고민 리포트는 아래 칸에서 펼친다
-  const openSection = (id: RowId) => {
+  const openSection = (id: RowId, via?: Via) => {
+    // 어느 자리에서 넘어왔는지 (웹툰 끝·결제 완료 창) — 그냥 열면 지운다
+    setVia(id, via);
     if (DETAILS.some((d) => d.id === id)) {
       pushSheetState();
       setSheet(id as Sec);
@@ -597,6 +602,7 @@ export default function Result({ input }: { input: BirthInput }) {
       )}
 
       {(PAYWALL_DEMO || !BETA_FREE) && !TOSS && <EventGate />}
+      <NextReco a={a} onGo={openSection} />
       <ResultTabs tab={tab} onTab={pickTab} />
 
       {tab === 'free' && (

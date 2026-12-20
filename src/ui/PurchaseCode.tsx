@@ -9,17 +9,20 @@ import { STORAGE } from '../lib/storageKeys.ts';
 import { accountApi } from '../lib/account.ts';
 import { LOGIN_ON, useLogin } from '../lib/login.ts';
 import { KakaoLoginBox } from './KakaoLogin.tsx';
+import { PROMO } from '../config/plans.ts';
+import { nextOn, useNextCtx, type Via } from '../lib/next.ts';
+import { applyPromo } from '../lib/promo.ts';
 
 const EVENT = 'mg-pay-code';
 let listening = false;
 /** 창이 아직 그려지기 전에 결제 확인이 끝난 경우 (휴대폰에서 돌아온 직후) — 그려지면 바로 연다 */
 let pending: Shown | null = null;
-type Shown = { code: string; title: string; gift?: string; /** 후기 이벤트 안내를 함께 보일지 */ event: boolean };
+type Shown = { code: string; title: string; gift?: string; /** 후기 이벤트 안내를 함께 보일지 */ event: boolean; /** '카드 전부 열기'를 막 샀는지 — 이어 볼 고민 한 가지를 권한다 */ cards?: boolean };
 
 /** title: 창 제목 (기본 '결제됐어요'). gift: 결제 이벤트로 받은 무료 코드. event: 후기 이벤트 안내를 보일지 ('카드 전부 열기'는 이벤트에 들지 않아 끈다) */
-export function showPurchaseCode(code: string, title = '결제됐어요', gift?: string, event = true) {
-  if (!listening) pending = { code, title, gift, event };
-  window.dispatchEvent(new CustomEvent(EVENT, { detail: { code, title, gift, event } }));
+export function showPurchaseCode(code: string, title = '결제됐어요', gift?: string, event = true, cards = false) {
+  if (!listening) pending = { code, title, gift, event, cards };
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: { code, title, gift, event, cards } }));
 }
 
 /** 결제 이벤트 선물 코드와 쓰는 법 — 구매 창·결제 안내·내 구매 코드 칸에서 함께 쓴다 */
@@ -77,7 +80,7 @@ export function PurchaseCodeDialog() {
       const d = (e as CustomEvent<Partial<Shown>>).detail;
       if (d?.code) {
         setCopied(false);
-        setShown({ code: d.code, title: d.title ?? '결제됐어요', gift: d.gift, event: d.event !== false });
+        setShown({ code: d.code, title: d.title ?? '결제됐어요', gift: d.gift, event: d.event !== false, cards: d.cards === true });
       }
     };
     window.addEventListener(EVENT, on);
@@ -90,6 +93,7 @@ export function PurchaseCodeDialog() {
 
   const code = shown?.code ?? null;
   const login = useLogin();
+  const next = useNextCtx();
   const [left, setLeft] = useState(0);
   useEffect(() => {
     if (!code) return;
@@ -126,6 +130,16 @@ export function PurchaseCodeDialog() {
       /* 길게 눌러 복사 */
     }
   };
+  /** '카드 전부 열기'를 막 산 사람에게만 — 이어 볼 고민 한 가지 (결과 화면이 그 사람 사주로 채워 둔다) */
+  const reco = shown?.cards && shown.title === '결제됐어요' && next ? next : null;
+  const half = reco && nextOn('c') ? reco.half : null;
+  const goNext = (v: Via) => {
+    if (!reco) return;
+    if (v === 'pay_done_mg50') applyPromo(PROMO.code);
+    setShown(null);
+    reco.go(v);
+  };
+  const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center px-5" role="dialog" aria-modal="true" aria-labelledby="pay-code-title">
       {/* 바깥을 눌러도 닫히지 않는다 — 코드를 저장하고 '저장했어요'로 닫게 */}
@@ -153,6 +167,38 @@ export function PurchaseCodeDialog() {
           </div>
         </div>
         {shown?.gift && <GiftBox code={shown.gift} />}
+        {reco && (nextOn('b') || half !== null) && (
+          <div className="mt-4 rounded-xl border border-accent/40 px-4 py-4 text-left" data-next-reco={reco.id}>
+            <p className="text-label font-semibold text-ink">이어서 보면 좋은 리포트 · {reco.title}</p>
+            {nextOn('b') && (
+              <>
+                {reco.why && <p className="mt-1 text-cap text-sub">{reco.why}</p>}
+                <p className="mt-2 text-label text-ink-2">{reco.ask}</p>
+                {reco.teaser && <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-label font-semibold text-ink">{reco.teaser}</p>}
+              </>
+            )}
+            {half !== null ? (
+              <div data-next-half>
+                <p className="mt-3 text-label text-ink">
+                  지금 이어서 사면 반값이에요. <span className="text-sub line-through">{won(reco.cost)}</span> <b className="tabular-nums">{won(half)}</b>
+                </p>
+                <button type="button" className="btn-primary mt-3 w-full" onClick={() => goNext('pay_done_mg50')}>
+                  반값으로 {reco.title} 보기
+                </button>
+                <p className="mt-2 text-cap text-sub">
+                  {PROMO.name}(<b className="font-mono text-ink">{PROMO.code}</b>)가 들어가요. 결제 한 건에만 쓸 수 있고 {PROMO.untilLabel}까지예요. 누르면 어떤 답이 들어 있는지 먼저 보여 드려요.
+                </p>
+              </div>
+            ) : (
+              <>
+                <button type="button" className="btn-primary mt-3 w-full" onClick={() => goNext('pay_done_reco')}>
+                  {reco.title} 리포트 보기
+                </button>
+                <p className="mt-2 text-cap text-sub">{won(reco.cost)} · 누르면 어떤 답이 들어 있는지 먼저 보여 드려요.</p>
+              </>
+            )}
+          </div>
+        )}
         {!shown?.gift && shown?.event && shown?.title === '결제됐어요' && left > 0 && (
           <div className="mt-4 rounded-xl border border-accent/40 px-4 py-3 text-left">
             <p className="text-label font-semibold text-ink">이벤트 · 후기를 남기면 무료 코드를 드려요</p>
@@ -182,8 +228,8 @@ export function PurchaseCodeDialog() {
               <KakaoLoginBox className="mt-3" label="카카오로 로그인해 두기" from="code" note="필수는 아니에요. 구매 코드만 저장해 둬도 언제든 다시 열 수 있어요." />
             </div>
           ))}
-        {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이 큰 버튼이다 */}
-        <button ref={okRef} type="button" className={`${LOGIN_ON && !login ? 'btn-secondary mt-3' : 'btn-primary mt-5'} w-full`} onClick={() => setShown(null)}>
+        {/* 로그인하지 않은 사람에게는 노란 카카오 버튼이, 이어 볼 리포트가 있으면 그 버튼이 큰 버튼이다 */}
+        <button ref={okRef} type="button" className={`${(LOGIN_ON && !login) || reco ? 'btn-secondary mt-3' : 'btn-primary mt-5'} w-full`} onClick={() => setShown(null)}>
           저장했어요
         </button>
       </div>

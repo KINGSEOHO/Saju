@@ -16,6 +16,7 @@ import { PAY_LIVE } from '../config/backend.ts';
 import { TOSS } from '../config/toss.ts';
 import { BETA_FREE, PAYWALL_DEMO } from '../config/plans.ts';
 import { GiftBox, showPurchaseCode } from './PurchaseCode.tsx';
+import { viaOf } from '../lib/next.ts';
 import { EASY_PAY_READY, PAY_METHODS, useAccount, type Buyer, type CouponResult, type PayMethod, type PayResult, type RedeemResult } from '../lib/account.ts';
 import { loadBuyer, rememberBuyer } from '../lib/buyerMemo.ts';
 import { externalHint, IN_APP_NAME, inApp, isIOS, openExternal, payHintApp, payMobile } from '../lib/inapp.ts';
@@ -689,8 +690,9 @@ export function Premium({
   const pay = CAN_PAY && !!offers?.length && !!onTake;
   /** 구매 코드로 불러오기 — 토스에서는 쓰지 않는다 (토스 계정으로 구분) */
   const redeem = TOSS ? undefined : onRedeem;
-  /** 카드 상자는 어느 카드에서 눌렀는지도 남긴다 */
-  const where: FunnelMeta = cards ? { card: cards.card } : {};
+  /** 카드 상자는 어느 카드에서 눌렀는지도 남긴다. 고민 리포트는 웹툰 끝·결제 완료 창에서 넘어왔을 때 그 자리를 남긴다 */
+  const card = cards?.card ?? viaOf(id);
+  const where: FunnelMeta = card ? { card } : {};
   const choose = (o: Offer) => {
     track('pay_click', { item: id, offer: offerName(o), amount: o.cost, ...where });
     setDone(null);
@@ -759,7 +761,7 @@ export function Premium({
     if (r.ok) {
       track('paid', { item: id, offer: offerName(o), amount: o.cost, ...(buyer?.method ? { method: buyer.method } : {}), ...where }, false);
       if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
-      showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code);
+      showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code, !!cards);
       return setDone({
         title: '결제됐어요.',
         code: r.code,
@@ -791,7 +793,6 @@ export function Premium({
   // 상세(또는 잠금 화면)의 제목이 화면에 들어오면 한 번 센다 — 무료로 열려 있으면 '상세까지 봄', 잠겼으면 '가격 화면 봄'
   const head = useRef<HTMLHeadingElement>(null);
   const firstCost = pay ? offers![0].cost : undefined;
-  const card = cards?.card;
   useEffect(() => {
     const el = head.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;

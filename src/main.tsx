@@ -7,12 +7,14 @@ import { captureSource } from './lib/source.ts';
 import { capturePromo } from './lib/promo.ts';
 import { captureGo } from './lib/goMatch.ts';
 import { captureInvite } from './lib/invite.ts';
+import { captureNextPreview } from './lib/next.ts';
 import { applyTextSize, loadTextSize } from './lib/textSize.ts';
 import { STORAGE } from './lib/storageKeys.ts';
 
 applyTextSize(loadTextSize());
 captureSource();
 capturePromo();
+captureNextPreview();
 captureGo();
 // 궁합 초대 링크로 들어왔으면 보낸 사람을 상대 칸에 넣고, 초대로 연 방문을 한 번 남긴다
 if (captureInvite()) void import('./lib/funnel.ts').then((m) => m.track('invite_open', {}, false));

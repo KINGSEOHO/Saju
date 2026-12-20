@@ -130,8 +130,11 @@ function panelLabel(p: Panel): string {
   return [p.cover?.title, p.cap, ...talk].filter(Boolean).join(' / ') || p.title;
 }
 
-/** gate — 카드가 잠겼을 때 2~4화 자리에 놓을 결제 상자 (1화는 늘 무료). 있으면 2~4화의 컷은 그리지 않는다 */
-export function WebtoonPanel({ a, report, gate }: { a: SajuAnalysis; report: Report; gate?: ReactNode }) {
+/**
+ * gate — 카드가 잠겼을 때 2~4화 자리에 놓을 결제 상자 (1화는 늘 무료). 있으면 2~4화의 컷은 그리지 않는다.
+ * after — 그 화의 마지막 컷까지 본 뒤 컷 아래에 놓을 것 (이어지는 고민 리포트 상자)
+ */
+export function WebtoonPanel({ a, report, gate, after }: { a: SajuAnalysis; report: Report; gate?: ReactNode; after?: (ep: number) => ReactNode }) {
   const x = useMemo(() => crossReport(a, report), [a, report]);
   const list = useMemo(() => episodes(a, x), [a, x]);
   const [id, setId] = useState<EpisodeId>('persona');
@@ -143,6 +146,8 @@ export function WebtoonPanel({ a, report, gate }: { a: SajuAnalysis; report: Rep
     funnel('toon_ep', { item: `ep${TABS.findIndex((t) => t.id === id) + 1}` });
   }, [id]);
   const [notes, setNotes] = useState(false);
+  /** 마지막 컷까지 본 회차 */
+  const [ended, setEnded] = useState<EpisodeId | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef(false);
@@ -259,7 +264,13 @@ export function WebtoonPanel({ a, report, gate }: { a: SajuAnalysis; report: Rep
               <h3 className="mt-1 text-title2 text-ink">{comic.title}</h3>
               <p className="mt-1 text-label text-sub">{comic.subtitle}</p>
             </div>
-            <Carousel key={key} count={comic.beats.length} last={nextTab ? `${nextTab.no}화 · ${nextTab.label}` : null} onLast={goNext} onEnd={() => funnel('toon_end', { item: `ep${comic.no}` })}>
+            <Carousel
+              key={key}
+              count={comic.beats.length}
+              last={nextTab ? `${nextTab.no}화 · ${nextTab.label}` : null}
+              onLast={goNext}
+              onEnd={() => (funnel('toon_end', { item: `ep${comic.no}` }), setEnded(comic.id))}
+            >
               {comic.beats.map((b, i) => (
                 <figure key={`${comic.id}-${i}`} className="m-0">
                   <div className="overflow-hidden sm:rounded-md">{isText(b) ? <TextBeatArt b={b} /> : <PanelArt p={b} label={panelLabel(b)} />}</div>
@@ -272,6 +283,7 @@ export function WebtoonPanel({ a, report, gate }: { a: SajuAnalysis; report: Rep
               ))}
             </Carousel>
           </div>
+          {ended === comic.id && after?.(comic.no)}
 
           <div className="no-print mt-8 space-y-2">
             <button type="button" className="btn-primary w-full" onClick={() => exportPng('save')}>

@@ -6,6 +6,7 @@
  *
  * 서버로 보내는 것: 구매 코드 · 산 항목 · 사주 구분값(양력 생일로 만든 짧은 암호값) · 금액 · 시즌. 이름·생년월일은 보내지 않는다.
  */
+import { viaOf } from './next.ts';
 import { PAY_API, PAY_LIVE, PAY_PC_REDIRECT, PORTONE_CHANNEL_KEY, PORTONE_STORE_ID } from '../config/backend.ts';
 import type { AccountApi, Buyer, CouponResult, Gift, PayResult, RedeemResult } from './account.ts';
 import type { Purchase } from './entitlements.ts';
@@ -173,7 +174,17 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     try {
       sessionStorage.setItem(
         STORAGE.payReturn,
-        JSON.stringify({ paymentId, hash: location.hash, open: p.item, kind: p.kind, amount: p.amount, ...(p.promo ? { promo: 1 } : {}), ...(buyer?.method ? { method: buyer.method } : {}), ...(buyer && !buyer.phone ? { lean: 1 } : {}) }),
+        JSON.stringify({
+          paymentId,
+          hash: location.hash,
+          open: p.item,
+          kind: p.kind,
+          amount: p.amount,
+          ...(viaOf(p.item) ? { via: viaOf(p.item) } : {}),
+          ...(p.promo ? { promo: 1 } : {}),
+          ...(buyer?.method ? { method: buyer.method } : {}),
+          ...(buyer && !buyer.phone ? { lean: 1 } : {}),
+        }),
       );
     } catch {
       /* 돌아온 주소에서 결제 번호로 확인한다 */
@@ -231,6 +242,8 @@ interface Pending {
   promo?: number;
   method?: string;
   lean?: number;
+  /** 어느 자리에서 넘어와 샀는지 (lib/next.ts) */
+  via?: string;
 }
 
 /** 휴대폰은 결제창에서 돌아오며 화면을 새로 그려서, 단계별 측정(결제 완료·닫음·안 됨)을 여기서 남긴다 */
@@ -238,7 +251,14 @@ const markStep = (saved: Pending, step: 'paid' | 'pay_cancel' | 'pay_fail', why?
   void import('./funnel.ts').then((m) =>
     m.track(
       step,
-      { ...(saved.open ? { item: saved.open } : {}), ...(saved.kind ? { offer: saved.kind } : {}), ...(saved.amount ? { amount: saved.amount } : {}), ...(saved.method ? { method: saved.method } : {}), ...(why ? { why } : {}) },
+      {
+        ...(saved.open ? { item: saved.open } : {}),
+        ...(saved.kind ? { offer: saved.kind } : {}),
+        ...(saved.amount ? { amount: saved.amount } : {}),
+        ...(saved.method ? { method: saved.method } : {}),
+        ...(why ? { why } : {}),
+        ...(saved.via ? { card: saved.via } : {}),
+      },
       false,
     ),
   );
@@ -276,7 +296,9 @@ export function resumeAbandoned(): void {
       if (!(r.ok && typeof r.code === 'string')) return markStep(saved, 'pay_cancel', 'back');
       markStep(saved, 'paid', 'back');
       const code = r.code;
-      void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(code, undefined, typeof r.gift === 'string' ? r.gift : undefined, saved.kind !== 'cards' && !saved.promo));
+      void import('../ui/PurchaseCode.tsx').then((m) =>
+        m.showPurchaseCode(code, undefined, typeof r.gift === 'string' ? r.gift : undefined, saved.kind !== 'cards' && !saved.promo, saved.kind === 'cards'),
+      );
       window.dispatchEvent(new Event('mg-account'));
       window.dispatchEvent(new Event('mg-pay-open'));
     })
@@ -325,7 +347,7 @@ export function resumePayment(): void {
     .then((r) => {
       mark(r.ok ? 'paid' : 'pay_fail', r.ok ? undefined : r.why);
       if (!r.ok) window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
-      else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift, saved.kind !== 'cards' && !saved.promo));
+      else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift, saved.kind !== 'cards' && !saved.promo, saved.kind === 'cards'));
     })
     .catch(() => null)
     .then(() => {

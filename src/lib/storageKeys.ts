@@ -35,6 +35,8 @@ export const STORAGE = {
   go: 'mg_go_v1',
   /** 궁합 초대 링크로 들어온 방문 표시 (sessionStorage) — lib/invite.ts */
   invite: 'mg_invite_v1',
+  /** '다음 한 가지' 미리보기 스위치(?p7=…) — 이번 탭에만 */
+  nextPreview: 'mg_p7_v1',
   /** 결제 이벤트 안내 창을 이번 탭에서 봤는지 (sessionStorage) */
   eventSeen: 'mg_event_seen_v1',
   /** 글자 크기 (0 보통 · 1 크게 · 2 더 크게) */

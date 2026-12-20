@@ -37,3 +37,18 @@ export function concernsFor(a: SajuAnalysis) {
   const list = CONCERNS.map((c) => concernMeta(c.id, a));
   return seasonOf(a).newYear ? [list.find((c) => c.id === 'year')!, ...list.filter((c) => c.id !== 'year')] : list;
 }
+
+/**
+ * 잠겼을 때 '이 리포트가 알려 주는 답' — 상세 리포트에 실제로 들어 있는 것만, 답 자리는 빈칸([?월])으로.
+ * (12개월 표의 좋은 달·조심할 달, 10년 신호의 강한 해)
+ */
+export function teaserOf(id: ConcernId, year: number): string[] {
+  const T: Partial<Record<ConcernId, string[]>> = {
+    career: ['옮기기 좋은 달은 [?월]이에요.', '사표를 미뤄야 할 달은 [?월]이에요.', '앞으로 10년 중 이직 신호가 가장 강한 해는 [?년]이에요.'],
+    love: ['인연이 들어오기 쉬운 달은 [?월]이에요.', '마음을 다치기 쉬운 달은 [?월]이에요.', '앞으로 10년 중 결혼 신호가 가장 강한 해는 [?년]이에요.'],
+    money: ['돈이 모이기 좋은 달은 [?월]이에요.', '큰 지출을 조심할 달은 [?월]이에요.', '앞으로 10년 중 재물 흐름이 가장 좋은 해는 [?년]이에요.'],
+    exam: ['공부가 잘 붙는 달은 [?월]이에요.', '컨디션이 흔들리기 쉬운 달은 [?월]이에요.', '앞으로 10년 중 합격 신호가 가장 강한 해는 [?년]이에요.'],
+    year: [`${year}년 기회의 달은 [?월]이에요.`, `${year}년 조심할 달은 [?월]이에요.`],
+  };
+  return T[id] ?? [];
+}
