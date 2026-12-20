@@ -3,7 +3,7 @@
  *  - a: 웹툰 2화·3화의 마지막 컷 뒤 상자
  *  - b: 결제 완료 창의 맞춤 고민 한 가지
  *  - c: 결제 완료 창에서만 보여 주는 '다음 리포트 하나 반값'(기존 할인 코드)
- * 아직 일반 방문자에게는 켜지 않았다 — 시안이거나, 주소에 ?p7=abc 를 붙여 들어온 탭에서만 보인다.
+ * 아직 실제 사이트에서는 켜지 않았다 — 시안에서만 보인다 (시안에서는 주소에 ?p7=ab 처럼 붙여 골라 볼 수 있다).
  * 켤 때는 NEXT_LIVE의 그 글자를 true로 바꾼다. 토스 안 미니앱에서는 쓰지 않는다.
  */
 import { useSyncExternalStore } from 'react';
@@ -29,6 +29,8 @@ export function captureNextPreview(): void {
 export function nextOn(p: NextPart): boolean {
   if (TOSS) return false;
   if (NEXT_LIVE[p]) return true;
+  // 실제 사이트에서는 ?p7= 미리보기도 아직 열지 않았다 (사용자 허락 전) — 시안에서만 본다
+  if (!PAYWALL_DEMO) return false;
   try {
     // 시안에서는 모두 켜 두되, ?p7= 로 골라 볼 수도 있다
     const v = sessionStorage.getItem(STORAGE.nextPreview);
