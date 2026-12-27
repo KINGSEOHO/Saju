@@ -11,6 +11,7 @@ import { analyze, BRANCHES, pillarHanja, STEMS, type BirthInput, type SajuAnalys
 import { groupOf } from '../engine/tenGods.ts';
 import { clearFreshResult, isFreshResult } from '../lib/freshResult.ts';
 import { setFunnelAge, track } from '../lib/funnel.ts';
+import { inApp } from '../lib/inapp.ts';
 import { requestBuyAll } from '../lib/buyAll.ts';
 import { STORAGE } from '../lib/storageKeys.ts';
 import { inputToDraft, saveDraft } from '../lib/birthDraft.ts';
@@ -567,7 +568,15 @@ export default function Result({ input }: { input: BirthInput }) {
           </button>
           {/* 토스 웹뷰에서는 인쇄(PDF 저장)가 열리지 않는다 */}
           {!TOSS && (
-            <button type="button" className="tap text-accent" onClick={() => window.print()}>
+            <button
+              type="button"
+              className="tap text-accent"
+              onClick={() => {
+                const app = inApp();
+                track('share_click', { item: 'page_pdf', offer: 'pdf', ...(app ? { app } : {}) }, false);
+                window.print();
+              }}
+            >
               PDF 저장
             </button>
           )}

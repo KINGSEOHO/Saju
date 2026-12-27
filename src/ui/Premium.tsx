@@ -161,12 +161,14 @@ export function KeepLater({ label = '카톡으로 보내 두고 나중에 이어
  * 리포트 전체는 메시지에 담기지 않으므로 구매 코드를 함께 보내, 어느 휴대폰에서든 '코드 넣기'로 다시 열 수 있게 한다.
  * 이메일 발송은 하지 않는다 (이메일·생일을 서버로 보내야 해서).
  */
-function KeepReport({ what, line }: { what: string; line?: string }) {
+function KeepReport({ id, what, line }: { id: string; what: string; line?: string }) {
   const acct = useAccount();
   const [msg, setMsg] = useState('');
   if (TOSS) return null;
   const code = acct.account?.code;
   const app = inApp();
+  // 어느 길로 간직하는지 — 리포트(card)·길(offer)·앱 안 브라우저만 남긴다. 누를 때마다 센다
+  const log = (offer: string) => track('share_click', { item: 'keep', offer, card: id, ...(app ? { app } : {}) }, false);
   const toKakao = async () => {
     const r = await shareKakao({
       title: `명경사주 — ${what} 리포트`,
@@ -174,6 +176,7 @@ function KeepReport({ what, line }: { what: string; line?: string }) {
       campaign: 'keep_report',
       button: '리포트 다시 보기',
     });
+    log(r === 'copied' ? 'link' : r === 'failed' ? 'kakao_fail' : r === 'cancelled' ? 'kakao_cancel' : r);
     setMsg(r === 'copied' ? '내용을 복사했어요. 카카오톡 ‘나와의 채팅’에 붙여 넣어 두세요.' : r === 'failed' ? '보내지 못했어요. 구매 코드를 따로 적어 두세요.' : '');
   };
   return (
@@ -186,7 +189,14 @@ function KeepReport({ what, line }: { what: string; line?: string }) {
         <button type="button" className="btn-secondary" onClick={toKakao}>
           내 카톡으로 보내기
         </button>
-        <button type="button" className="btn-secondary" onClick={() => window.print()}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => {
+            log('pdf');
+            window.print();
+          }}
+        >
           PDF로 저장
         </button>
       </div>
@@ -969,7 +979,7 @@ export function Premium({
           {done && <PayNotice n={done} />}
           <div className="mt-6 space-y-12">{children}</div>
           {/* 돈을 내고 연 리포트에만 — 결제 전 무료로 열려 있던 때(lockedProp 없음)에는 두지 않는다 */}
-          {lockedProp === false && CAN_PAY && <KeepReport what={what ?? title} line={keep} />}
+          {lockedProp === false && CAN_PAY && <KeepReport id={id} what={what ?? title} line={keep} />}
         </>
       )}
     </section>
