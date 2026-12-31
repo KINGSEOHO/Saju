@@ -657,7 +657,7 @@ export function Premium({
   children,
 }: {
   /** '카드 전부 열기' 상자로 그린다 — card: 어느 카드에서 봤는지(측정용), lead: 상자 제목 */
-  cards?: { card: string; lead: string };
+  cards?: { card: string; lead: string; year?: { name: string; cost: number; more: number } };
   /** 지어낸 인물의 견본 리포트 열기 — 있으면 결제 버튼 위에 '견본 리포트 먼저 보기'를 둔다 */
   onSample?: () => void;
   /** 그 칸의 맨 위에 올 때 — 위쪽 굵은 선과 여백을 뺀다 (잠긴 고민은 이 칸이 맨 위로 온다) */
@@ -852,6 +852,22 @@ export function Premium({
                   결제하면 바로 열려요 · 고민 리포트를 사면 함께 열려요
                 </p>
                 <p className="mt-1 text-cap leading-relaxed text-sub">결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요</p>
+                {/* 보조 선택지 — 지금 있는 신년운세 구매로 잇는다 (새 상품이 아니다). 버튼 안에 실제로 낼 금액을 함께 적는다 */}
+                {cards.year && (
+                  <div className="mt-4" data-cards-year>
+                    <button
+                      type="button"
+                      className="w-full rounded-2xl bg-fill px-4 py-3 text-center active:scale-[0.98]"
+                      onClick={() => window.dispatchEvent(new CustomEvent('mg-open-concern', { detail: { id: 'year', via: 'cards_box_year' } }))}
+                    >
+                      <span className="block text-ui font-semibold text-ink">
+                        {won(cards.year.more)}만 더하면 {cards.year.name}까지
+                      </span>
+                      <span className="mt-0.5 block text-label text-ink-2">모두 {won(cards.year.cost)} 결제</span>
+                    </button>
+                    <p className="mt-1.5 text-cap text-sub">카드 6장과 웹툰도 함께 열려요</p>
+                  </div>
+                )}
                 {/* 두 번째 길 — 궁합·재회를 사면 카드도 함께 열린다 (lib/entitlements.ts의 cards) */}
                 <button type="button" className="link tap mt-4 text-label" onClick={() => window.dispatchEvent(new CustomEvent('mg-open-concern', { detail: 'match' }))} data-cards-to-match>
                   카드 대신 궁합부터 볼래요 (궁합을 사면 카드도 함께 열려요)

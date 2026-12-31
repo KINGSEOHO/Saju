@@ -39,7 +39,13 @@ export function nextOn(p: NextPart): boolean {
 }
 
 /** 어느 자리에서 그 리포트로 넘어왔는지 — 가격 화면 봄·결제 버튼·결제 완료 기록의 '카드' 칸에 남긴다 */
-export type Via = 'toon_ep2_end' | 'toon_ep3_end' | 'pay_done_reco' | 'pay_done_mg50';
+/**
+ * 카드 결제 상자의 보조 선택지 '○○원만 더하면 신년운세까지' — 누르면 지금 있는 신년운세(카드가 함께 열림) 구매로 이어진다.
+ * 새 상품·차액 결제가 아니다. 1주일 시험이라 끌 때는 false로 바꾼다. 토스 안에서는 쓰지 않는다.
+ */
+export const CARDS_YEAR_LIVE = true;
+
+export type Via = 'toon_ep2_end' | 'toon_ep3_end' | 'pay_done_reco' | 'pay_done_mg50' | 'cards_box_year';
 const via = new Map<string, Via>();
 export function setVia(item: string, v?: Via): void {
   if (v) via.set(item, v);

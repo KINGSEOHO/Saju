@@ -4,7 +4,9 @@
  * 고민 리포트 · 신년운세 · 전체 묶음 · 궁합 가운데 무엇이든 산 사람에게는 이 상자가 나오지 않는다 (lib/entitlements.ts의 cards).
  */
 import type { SajuAnalysis } from '../engine/index.ts';
-import { cardsOffers, sajuKey } from '../lib/entitlements.ts';
+import { TOSS } from '../config/toss.ts';
+import { cardsOffers, concernOffers, sajuKey } from '../lib/entitlements.ts';
+import { CARDS_YEAR_LIVE } from '../lib/next.ts';
 import { seasonKey } from '../report/season.ts';
 import { Premium, useUnlock } from './Premium.tsx';
 
@@ -21,6 +23,10 @@ const LEAD: Record<string, string> = {
 
 export function CardsGate({ a, card }: { a: SajuAnalysis; card: string }) {
   const u = useUnlock(sajuKey(a), seasonKey(a));
+  const offers = u.deal(cardsOffers(u.ent));
+  // 보조 선택지 — 신년운세를 사면 카드도 함께 열린다. 할인 코드를 넣었으면 두 값 모두 할인된 값으로 견준다
+  const yo = !TOSS && CARDS_YEAR_LIVE ? u.deal(concernOffers(u.ent, 'year')).find((o) => o.kind === 'one') : undefined;
+  const year = yo && offers[0] && yo.cost > offers[0].cost ? { name: u.ent.season.title, cost: yo.cost, more: yo.cost - offers[0].cost } : undefined;
   return (
     <Premium
       id="cards"
@@ -28,11 +34,11 @@ export function CardsGate({ a, card }: { a: SajuAnalysis; card: string }) {
       what="카드 전부 열기 — 세부 풀이 카드 6장의 나머지와 인생 웹툰 2~4화"
       items={[]}
       locked={!u.ent.cards}
-      offers={u.deal(cardsOffers(u.ent))}
+      offers={offers}
       fresh={u.ent.first}
       onTake={(o, buyer) => u.buy(o, null, undefined, buyer)}
       onRedeem={u.redeem}
-      cards={{ card, lead: LEAD[card] ?? '나머지 카드 6장 전부 열기' }}
+      cards={{ card, lead: LEAD[card] ?? '나머지 카드 6장 전부 열기', year }}
     >
       {null}
     </Premium>

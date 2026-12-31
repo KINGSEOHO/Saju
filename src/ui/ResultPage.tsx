@@ -405,11 +405,13 @@ export default function Result({ input }: { input: BirthInput }) {
     window.setTimeout(() => setJump({ id: 'match', n: Date.now() }), 600);
   }, []);
   // 풀이 창 안(카드 잠금 상자 등)에서 '궁합부터 볼래요'를 누르면 그 고민 칸으로 옮긴다
-  const openRef = useRef<(id: RowId) => void>(() => {});
+  const openRef = useRef<(id: RowId, via?: Via) => void>(() => {});
   useEffect(() => {
     const on = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      if (CONCERNS.some((c) => c.id === id)) openRef.current(id as ConcernId);
+      // 그냥 고민 이름이거나, 어느 자리에서 넘어왔는지(via)를 함께 담은 것
+      const d = (e as CustomEvent<string | { id: string; via?: Via }>).detail;
+      const id = typeof d === 'string' ? d : d.id;
+      if (CONCERNS.some((c) => c.id === id)) openRef.current(id as ConcernId, typeof d === 'string' ? undefined : d.via);
     };
     window.addEventListener('mg-open-concern', on);
     return () => window.removeEventListener('mg-open-concern', on);

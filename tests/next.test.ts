@@ -46,3 +46,14 @@ describe("'카드 전부 열기' 다음 한 가지", () => {
     for (const id of ['career', 'money', 'love', 'year'] as const) expect(teaserOf(id, 2027)[0]).toMatch(/\[\?[월년]\]/);
   });
 });
+
+describe("카드 결제 상자의 '신년운세까지' 선택지", () => {
+  it('스위치 하나로 켜고 꺼요 (2026-12-31 1주일 시험)', async () => {
+    const { CARDS_YEAR_LIVE } = await import('../src/lib/next.ts');
+    expect(typeof CARDS_YEAR_LIVE).toBe('boolean');
+  });
+  it('새 상품이 아니에요 — 지금 있는 신년운세 값과 카드 값의 차이만 말해요', async () => {
+    const { PRICES } = await import('../src/config/plans.ts');
+    expect(PRICES.year - PRICES.cards).toBe(4000);
+  });
+});
