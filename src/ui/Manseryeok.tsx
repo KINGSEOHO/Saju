@@ -154,12 +154,7 @@ export function Manseryeok({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
 
   return (
     <section>
-      <SectionTitle
-        id="manse"
-        kicker="만세력"
-        title="원국 상세표"
-        desc={<Gloss text="천문 계산으로 구한 네 기둥과 각 글자의 십성·지장간·12운성·신살이에요. 점선 밑줄을 누르면 뜻이 나와요." />}
-      />
+      <SectionTitle id="manse" title="원국 상세표" desc={<Gloss text="천문 계산으로 구한 네 기둥과 각 글자의 십성·지장간·12운성·신살이에요. 점선 밑줄을 누르면 뜻이 나와요." />} />
       <div className="-mx-1 overflow-x-auto">
         <table className="w-full min-w-[320px] table-fixed border-collapse border-y-[1.5px] border-line-strong">
           <thead>

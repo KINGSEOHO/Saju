@@ -248,7 +248,13 @@
 }
 
 @utility field {
-  @apply h-14 w-full rounded-xl border border-field-edge bg-subtle px-4 text-ui text-ink transition-colors outline-none placeholder:text-placeholder focus:border-accent focus:bg-bg disabled:text-faint;
+  @apply h-14 w-full rounded-xl border border-field-edge bg-subtle px-4 text-ui text-ink transition-colors placeholder:text-placeholder focus:border-accent focus:bg-bg disabled:text-faint;
+  /* 고른 칸은 2px 테두리로 또렷하게 (그림자·빛 번짐 없이) */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  &:focus {
+    outline-color: var(--c-accent);
+  }
 }
 
 @utility btn {

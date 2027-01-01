@@ -54,7 +54,7 @@ export function KakaoLoginBox({
     <div className={className}>
       {/* 칸이 둘일 때만 — 한 번에 체크할 수 있게 하되, 아래 칸은 따로따로 고칠 수 있다 (처음에는 아무것도 체크돼 있지 않다) */}
       {(save || remember) && (
-        <label htmlFor={`${id}a`} className="mb-2 flex items-center gap-2 border-b border-line pb-2 text-left text-label font-semibold text-ink">
+        <label htmlFor={`${id}a`} className="mb-2 flex min-h-11 items-center gap-2 border-b border-line text-left text-label font-semibold text-ink">
           <input
             id={`${id}a`}
             type="checkbox"
@@ -205,7 +205,7 @@ export function HomeLogin({ slot, hasRecent, onSkip }: { slot: 'first' | 'list' 
   };
   if (!login) {
     const box = (
-      <section ref={ref} className={`panel scroll-mt-16 text-left ${slot === 'hero' ? 'mt-3' : ''}`} aria-labelledby="login-h" data-home-login>
+      <section ref={ref} className={`panel scroll-mt-16 text-left ${slot === 'hero' ? 'mt-12' : ''}`} aria-labelledby="login-h" data-home-login>
         <div className="flex items-center justify-between gap-3">
           <h2 id="login-h" className="text-title3 font-bold text-ink">
             카카오로 내 사주 기억해 두기

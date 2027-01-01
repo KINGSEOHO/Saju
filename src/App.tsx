@@ -78,7 +78,7 @@ function TextSize() {
           type="button"
           aria-pressed={cur === i}
           aria-label={`글자 ${t.label}`}
-          className={`flex size-8 items-center justify-center rounded-md font-bold ${cur === i ? 'bg-bg text-ink ring-1 ring-line' : 'text-sub'}`}
+          className={`flex h-[40px] w-[36px] items-center justify-center rounded-md font-bold ${cur === i ? 'bg-bg text-ink ring-1 ring-line' : 'text-sub'}`}
           style={{ fontSize: 12 + i * 3 }}
           onClick={() => {
             saveTextSize(i);
@@ -147,7 +147,7 @@ export default function App() {
               <span className="hanja text-[19px] font-bold text-ink">명경사주</span>
             </a>
           )}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <TextSize />
             {!TOSS && <LoginHeaderButton />}
             {route.name === 'result' && (
@@ -330,28 +330,18 @@ function Home() {
             <button type="button" className="btn-primary mt-4 w-full" onClick={() => goToStep(1)}>
               내 {year} 신년운세 보기
             </button>
-          </div>
-        )}
-        {year && !TOSS && (
-          <div className="panel mt-3 flex items-center gap-4">
-            <span className="hanja flex shrink-0 flex-col items-center justify-center rounded-xl border border-ink/70 px-3 py-2 text-[26px] leading-[1.1] font-bold text-ink" aria-hidden>
-              <span>丁</span>
-              <span>未</span>
-            </span>
-            <div className="min-w-0">
-              <p className="text-title3 font-bold text-ink">{year} 정미년, 내 운은 어떻게 흐를까요?</p>
-              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label">
-                <a href={`./${year}/`} className="link">
+            {!TOSS && (
+              <p className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-3 text-label">
+                <a href={`./${year}/`} className="link tap">
                   일간별 {year} 운세
                 </a>
-                <a href="./time/" className="link">
+                <a href="./time/" className="link tap">
                   출생시간 보정 계산기
                 </a>
               </p>
-            </div>
+            )}
           </div>
         )}
-        {!TOSS && <HomeLogin slot="hero" hasRecent={hasRecent} onSkip={() => goToStep(1)} />}
 
         <section className="mt-12" aria-labelledby="sample-h">
           <h2 id="sample-h" className="text-title2 text-ink">
@@ -364,6 +354,7 @@ function Home() {
             </Suspense>
           </div>
         </section>
+        {!TOSS && <HomeLogin slot="hero" hasRecent={hasRecent} onSkip={() => goToStep(1)} />}
 
         <section className="mt-14" aria-labelledby="time-h">
           <h2 id="time-h" className="text-title2 text-ink">

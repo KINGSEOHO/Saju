@@ -122,7 +122,7 @@ export function FeaturedReading({
   return (
     <div className="panel">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="kicker">
+        <p className="text-label font-semibold text-ink">
           {label} <span className="font-normal text-sub">· {sub}</span>
         </p>
         <div className="flex items-baseline gap-2">
@@ -237,7 +237,6 @@ export function LuckPanel({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }) {
   const head = (
     <SectionTitle
       id="luck"
-      kicker="월운 · 세운 · 대운"
       title="운의 흐름"
       desc={
         <Gloss text="그 달·그해에 들어오는 기운이 나에게 필요한 기운(용신·희신)인지 부담되는 기운(기신·구신)인지, 타고난 글자(원국)와 부딪히거나 손잡는지를 보고 풀이했어요. 50점이 보통이에요. 좋은 시기에도 조심할 것이 있고, 힘든 시기에도 할 수 있는 일이 있어요." />

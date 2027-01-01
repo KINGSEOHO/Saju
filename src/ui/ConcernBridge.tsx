@@ -66,8 +66,7 @@ export function ConcernBridge({ a, report, id, lead, peek = true, onGo }: { a: S
   const sub = id === 'year' ? `${seasonOf(a).word} 열두 달 흐름과 기회의 달·조심할 달, 연애·일·돈·건강 분야별로 알려 드려요.` : SUB[id];
   return (
     <aside className="no-print panel mt-12" aria-label={`${c.title} 고민 리포트로 가기`}>
-      <p className="kicker">고민 리포트 · {c.title}</p>
-      <p className="mt-2 font-serif text-title3 font-bold text-ink">{id === 'love' && love ? LOVE_LEAD[love] : lead}</p>
+      <p className="font-serif text-title3 font-bold text-ink">{id === 'love' && love ? LOVE_LEAD[love] : lead}</p>
       {answer && (
         <p className="mt-3 flex gap-2.5 text-ui text-ink">
           <span className="tag-pos mt-0.5 h-fit shrink-0">한 줄 답</span>

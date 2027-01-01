@@ -19,8 +19,11 @@
   </head>
   <body class="bg-bg text-ink">
     <header class="wrap flex items-center justify-between pt-5">
-      <a href="../" class="hanja text-title3 font-bold text-ink">명경사주</a>
-      <a href="../" class="link text-label">내 사주 보기</a>
+      <a href="../" class="flex items-center gap-2">
+        <span aria-hidden="true" class="seal size-[22px] self-center text-[9px]"><span>明</span><span>鏡</span></span>
+        <span class="hanja text-[19px] font-bold text-ink">명경사주</span>
+      </a>
+      <a href="../" class="link tap text-label">내 사주 보기</a>
     </header>
     <main class="wrap pt-10 pb-16">
       <h1 class="hanja text-display text-ink">출생시간 보정 계산기</h1>
@@ -81,8 +84,10 @@
 
       <p class="mt-14 text-center"><a href="../" class="btn-primary w-full">명경사주에서 내 사주 보기</a></p>
     </main>
-    <footer class="wrap pb-10 text-center text-cap text-sub">
-      <a href="../#/terms" class="underline">이용약관</a> · <a href="../#/privacy" class="underline">개인정보처리방침</a> · <a href="../#/pricing" class="underline">요금 안내</a>
+    <footer class="wrap flex flex-wrap justify-center gap-x-5 pb-10 text-cap text-sub">
+      <a href="../#/terms" class="py-3 underline">이용약관</a>
+      <a href="../#/privacy" class="py-3 underline">개인정보처리방침</a>
+      <a href="../#/pricing" class="py-3 underline">요금 안내</a>
     </footer>
     <script type="module" src="/src/pages/time.tsx"></script>
   </body>

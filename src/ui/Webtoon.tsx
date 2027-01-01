@@ -221,11 +221,7 @@ export function WebtoonPanel({ a, report, gate, after }: { a: SajuAnalysis; repo
   return (
     <section>
       <div ref={topRef} />
-      <SectionTitle
-        kicker="내 사주로 그린 웹툰"
-        title="인생 웹툰"
-        desc="웃기게 그렸지만 장면의 뼈대는 모두 사주 구조에서 나왔고, 컷마다 왼쪽 아래에 근거를 적어 두었어요. 거울 요정 명경이는 좋은 말만 하지 않아요."
-      />
+      <SectionTitle title="인생 웹툰" desc="웃기게 그렸지만 장면의 뼈대는 모두 사주 구조에서 나왔고, 컷마다 왼쪽 아래에 근거를 적어 두었어요. 거울 요정 명경이는 좋은 말만 하지 않아요." />
       <div className="seg" role="tablist" aria-label="웹툰 회차">
         {TABS.map((t) => {
           const locked = t.id === 'mbti' && !list.some((c) => c.id === 'mbti');
@@ -260,8 +256,9 @@ export function WebtoonPanel({ a, report, gate, after }: { a: SajuAnalysis; repo
         <>
           <div ref={stripRef} className="-mx-5 mt-8 sm:mx-0">
             <div className="px-5 sm:px-0">
-              <p className="kicker">{comic.no}화</p>
-              <h3 className="mt-1 text-title2 text-ink">{comic.title}</h3>
+              <h3 className="text-title2 text-ink">
+                {comic.no}화 · {comic.title}
+              </h3>
               <p className="mt-1 text-label text-sub">{comic.subtitle}</p>
             </div>
             <Carousel
