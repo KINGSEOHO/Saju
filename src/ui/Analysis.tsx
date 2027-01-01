@@ -16,8 +16,9 @@ const GROUPS: TenGodGroup[] = ['비겁', '식상', '재성', '관성', '인성']
 function Step({ no, title, children }: { no: number; title: string; children: ReactNode }) {
   return (
     <div className="border-t border-line pt-7">
-      <p className="kicker">질문 {no}</p>
-      <h3 className="mt-1 text-title3 text-ink">{title}</h3>
+      <h3 className="text-title3 text-ink">
+        {no}. {title}
+      </h3>
       {children}
     </div>
   );
@@ -68,7 +69,6 @@ export function ElementsPanel({ a, gate }: { a: SajuAnalysis; gate?: ReactNode }
     <section>
       <SectionTitle
         id="elements"
-        kicker="오행 · 십성"
         title="내 사주의 다섯 기운"
         desc="여덟 글자는 나무·불·흙·쇠·물 다섯 기운으로 이루어져 있어요. 글자 수만 세지 않고 태어난 계절과 글자 속에 숨은 기운까지 반영한 실제 세기예요."
       />
@@ -164,12 +164,7 @@ export function StrengthPanel({ a }: { a: SajuAnalysis }) {
   const strongTerm = st.score >= 48 ? '신강' : '신약';
   return (
     <section>
-      <SectionTitle
-        id="strength"
-        kicker="사주의 힘 · 필요한 기운 · 큰 틀"
-        title="내 사주는 어떤 구조일까?"
-        desc="사주를 몰라도 읽을 수 있게 풀었어요. 작은 회색 글씨는 전문 용어이고, 점선 밑줄이 있는 말은 누르면 뜻이 나와요."
-      />
+      <SectionTitle id="strength" title="내 사주는 어떤 구조일까?" desc="사주를 몰라도 읽을 수 있게 풀었어요. 작은 회색 글씨는 전문 용어이고, 점선 밑줄이 있는 말은 누르면 뜻이 나와요." />
       <div className="space-y-12">
         <Step no={1} title="내 힘은 센 편일까, 약한 편일까?">
           <Answer
@@ -315,7 +310,6 @@ export function InteractionsPanel({ a }: { a: SajuAnalysis }) {
     <section>
       <SectionTitle
         id="sinsal"
-        kicker="합·충 · 신살"
         title="글자끼리의 사이"
         desc="사주 글자들끼리도 손을 잡는 짝, 부딪히는 짝이 있어요. 손을 잡으면 협력·인연을, 부딪히면 변화·마찰을 뜻해요. 신살은 글자 조합에 붙는 별명으로, 좋은 쪽과 조심할 쪽이 함께 있어요."
       />

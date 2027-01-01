@@ -46,11 +46,10 @@ export function BottomBar({ children }: { children: ReactNode }) {
   );
 }
 
-export function SectionTitle({ id, kicker, title, desc }: { id?: string; kicker?: string; title: string; desc?: ReactNode }) {
+export function SectionTitle({ id, title, desc }: { id?: string; title: string; desc?: ReactNode }) {
   return (
     <div id={id} className="mb-6 scroll-mt-20">
-      {kicker && <div className="kicker">{kicker}</div>}
-      <h2 className="mt-1 text-title2 text-ink">{title}</h2>
+      <h2 className="text-title2 text-ink">{title}</h2>
       {desc && <p className="mt-2 text-label text-sub">{desc}</p>}
     </div>
   );

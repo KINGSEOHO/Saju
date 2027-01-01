@@ -145,8 +145,7 @@ function SectionBody({ a, sec, showEvidence }: { a: SajuAnalysis; sec: ReportSec
   const timing = TIMING[sec.id];
   return (
     <div>
-      <p className="kicker">{TAB_LABEL[sec.id]} 한 줄 요약</p>
-      <p className="mt-2 font-serif text-title2 font-bold text-ink">
+      <p className="font-serif text-title2 font-bold text-ink">
         <Gloss text={sec.headline} />
       </p>
       <div className="mt-10">
@@ -237,12 +236,7 @@ export function ReportView({ a, onConcern }: { a: SajuAnalysis; onConcern?: (id:
   const sec = report.sections.find((s) => s.id === tab)!;
   return (
     <section>
-      <SectionTitle
-        id="report"
-        kicker="풀이 리포트"
-        title="사실 그대로의 해석"
-        desc="좋은 말만 하지 않아요. 이야기로 읽으며 내 삶의 장면과 비교해 보시고, 왜 그렇게 보는지는 문단 아래 ‘근거’에서 확인하세요."
-      />
+      <SectionTitle id="report" title="사실 그대로의 해석" desc="좋은 말만 하지 않아요. 이야기로 읽으며 내 삶의 장면과 비교해 보시고, 왜 그렇게 보는지는 문단 아래 ‘근거’에서 확인하세요." />
       {report.confidenceNotes.length > 0 && (
         <div className="mb-8 border-l-2 border-line-strong pl-4">
           <p className="text-label font-semibold text-ink">먼저 알아 두세요</p>

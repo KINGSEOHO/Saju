@@ -121,11 +121,10 @@ function TtiSection({ x }: { x: CrossReport }) {
   const t = x.tti;
   return (
     <section>
-      <p className="kicker">띠로 본 나</p>
-      <h3 className="mt-1 text-title2 text-ink">
+      <h3 className="text-title2 text-ink">
         {t.name} <span className="text-sub">· {t.nick}</span>
       </h3>
-      <p className="mt-2 text-label text-sub">{t.keywords.map((k) => `#${k}`).join('  ')}</p>
+      <p className="mt-2 text-label text-sub">{t.keywords.join(' · ')}</p>
       <dl className="mt-5 space-y-3">
         <div>
           <dt className="text-label font-semibold text-accent">강점</dt>
@@ -192,7 +191,6 @@ export function CrossPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; ga
     <section className="space-y-14">
       <div>
         <SectionTitle
-          kicker="사주 · 운 · 띠 · MBTI · 직업"
           title="교차 검증"
           desc="한 가지 체계만 보면 우연일 수 있지만, 여러 체계가 같은 방향을 가리키면 그 특성은 더 확실해요. 체계마다 따로 판정하고, 일치한 개수를 그대로 보여 드려요."
         />
@@ -310,7 +308,6 @@ export function MbtiPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gat
       <section className="space-y-12">
         <div>
           <SectionTitle
-            kicker="MBTI × 사주"
             title="내 MBTI를 골라 주세요"
             desc="MBTI와 사주를 네 가지 축(에너지·인식·판단·생활 방식)으로 비교해, 같은 점과 다른 점(겉과 속), 살릴 강점과 보완할 약점, 기운을 채우는 습관을 알려 드려요."
           />
@@ -340,7 +337,7 @@ export function MbtiPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gat
   return (
     <section className="space-y-14">
       <div>
-        <SectionTitle kicker="MBTI × 사주" title={`${m.type} · ${m.profile.nick}`} desc={m.profile.one} />
+        <SectionTitle title={`${m.type} · ${m.profile.nick}`} desc={m.profile.one} />
         <div className="panel">
           <div className="flex flex-wrap items-center gap-2">
             <span className="tag-pos">{m.agree}/4 일치</span>
@@ -459,7 +456,6 @@ export function JobPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gate
     return (
       <section>
         <SectionTitle
-          kicker="직업 × 사주 × 운"
           title="지금 하는 일을 알려 주세요"
           desc="직업을 넣으면 사주와의 궁합, 살릴 강점, 그리고 지금의 대운·올해 운에서 무엇을 가장 먼저 준비해야 하는지 알려 드려요. 학생·취업 준비생·주부도 넣을 수 있어요."
         />
@@ -479,12 +475,11 @@ export function JobPanel({ a, x, gate }: { a: SajuAnalysis; x: CrossReport; gate
     <section className="space-y-14">
       <div>
         <SectionTitle
-          kicker="직업 × 사주 × 운"
           title={`${j.input} · ${j.category.id === 'other' || j.category.id === 'freelance' ? '내 일' : j.category.label}`}
           desc="이 일이 요구하는 힘을 사주와 비교하고, 지금의 운에서 무엇을 먼저 준비해야 하는지 정리했어요."
         />
         <div className="rounded-2xl bg-accent-soft p-5">
-          <p className="kicker">지금 가장 먼저 할 일</p>
+          <p className="text-label font-semibold text-sub">지금 가장 먼저 할 일</p>
           <p className="mt-2 font-serif text-title2 font-bold text-ink">{j.headline}</p>
         </div>
       </div>

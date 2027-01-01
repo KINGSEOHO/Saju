@@ -105,7 +105,7 @@ function PlacePicker({ d, update }: { d: Draft; update: (patch: Partial<Draft>) 
                 aria-selected={r.name === region.name}
                 aria-controls="place-cities"
                 onClick={() => pickRegion(r)}
-                className={`h-10 rounded-lg border text-label font-semibold transition-colors ${r.name === region.name ? 'border-ink bg-ink text-bg' : 'border-line text-ink-2 active:bg-fill'}`}
+                className={`h-10 rounded-lg border text-label font-semibold transition-colors ${r.name === region.name ? 'border-accent bg-accent-soft font-bold text-accent' : 'border-line text-ink-2 active:bg-fill'}`}
               >
                 {r.name}
               </button>

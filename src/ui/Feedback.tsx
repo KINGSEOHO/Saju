@@ -130,15 +130,15 @@ function Scale({ value, onChange, label, low, high }: { value: number; onChange:
 /** 후기·의견을 보낼 때 받는 동의 — 개인정보 보호법 제15조 (항목·목적·보관 기간·거부할 권리와 불이익) */
 function Consents({ consent, setConsent, adult, setAdult, extra }: { consent: boolean; setConsent: (v: boolean) => void; adult: boolean; setAdult: (v: boolean) => void; extra?: ReactNode }) {
   return (
-    <div className="panel space-y-3 text-cap text-ink-2">
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
+    <div className="panel space-y-1 text-cap text-ink-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
         <span>
           <b className="text-ink">(필수) 만 14세 이상이에요.</b>
         </span>
       </label>
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>
           <b className="text-ink">(필수) 개인정보 수집·이용에 동의해요.</b>
         </span>
@@ -280,7 +280,7 @@ function ReviewTab({ a }: { a: SajuAnalysis }) {
         adult={adult}
         setAdult={setAdult}
         extra={
-          <label className="flex cursor-pointer items-start gap-3 border-t border-line pt-3">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-line pt-3">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={publicOk} onChange={(e) => setPublicOk(e.target.checked)} />
             <span>(선택) 한마디를 이름 없이 사이트 후기로 실어도 괜찮아요. 동의하지 않아도 후기는 보낼 수 있어요.</span>
           </label>

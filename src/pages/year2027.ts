@@ -66,14 +66,20 @@ function shell(o: { dir: string; title: string; desc: string; ogTitle: string; b
   </head>
   <body class="bg-bg text-ink">
     <header class="wrap flex items-center justify-between pt-5">
-      <a href="${up}/" class="hanja text-title3 font-bold text-ink">명경사주</a>
-      <a href="${up}/" class="link text-label">내 사주 보기</a>
+      <a href="${up}/" class="flex items-center gap-2">
+        <span aria-hidden="true" class="seal size-[22px] self-center text-[9px]"><span>明</span><span>鏡</span></span>
+        <span class="hanja text-[19px] font-bold text-ink">명경사주</span>
+      </a>
+      <a href="${up}/" class="link tap text-label">내 사주 보기</a>
     </header>
     <main class="wrap pt-10 pb-16">
 ${o.body}
     </main>
-    <footer class="wrap pb-10 text-center text-cap text-sub">
-      <a href="${up}/time/" class="underline">출생시간 보정 계산기</a> · <a href="${up}/#/terms" class="underline">이용약관</a> · <a href="${up}/#/privacy" class="underline">개인정보처리방침</a> · <a href="${up}/#/pricing" class="underline">요금 안내</a>
+    <footer class="wrap flex flex-wrap justify-center gap-x-5 pb-10 text-cap text-sub">
+      <a href="${up}/time/" class="py-3 underline">출생시간 보정 계산기</a>
+      <a href="${up}/#/terms" class="py-3 underline">이용약관</a>
+      <a href="${up}/#/privacy" class="py-3 underline">개인정보처리방침</a>
+      <a href="${up}/#/pricing" class="py-3 underline">요금 안내</a>
     </footer>
     <script type="module" src="/src/pages/${o.script ?? 'static'}.ts"></script>
   </body>

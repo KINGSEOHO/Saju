@@ -1,4 +1,4 @@
-/** MY 명경 카드 — 한 줄 정체성 · 겉과 속 · 해시태그 · 체계별 한 줄 (화면은 HTML, 저장은 같은 디자인의 SVG→PNG) */
+/** MY 명경 카드 — 한 줄 정체성 · 겉과 속 · 체계별 한 줄 (화면은 HTML, 저장은 같은 디자인의 SVG→PNG. 해시태그는 저장용 그림에만) */
 import { useState } from 'react';
 import { textWidth, wrap, wrapBalanced } from '../comic/text.ts';
 import { escXml, SVG_FONT, SVG_SERIF, shareOrDownload, svgStringToPng } from '../lib/svgImage.ts';
@@ -20,8 +20,7 @@ export function IdentityCardView({ card, title }: { card: IdentityCard; title: s
   return (
     <div>
       <figure className="rounded-2xl bg-subtle px-5 pt-8 pb-7">
-        <p className="text-center text-label font-semibold text-accent">나의 명경 카드</p>
-        <h3 className="mx-auto mt-4 max-w-[22em] text-center text-title1 text-ink">{card.headline}</h3>
+        <h3 className="mx-auto max-w-[22em] text-center text-title2 text-ink">{card.headline}</h3>
         <p className="mx-auto mt-2 max-w-[26em] text-center font-serif text-ui text-sub">{card.subline}</p>
         <dl className="mt-7 grid grid-cols-2 border-y border-line">
           <div className="border-r border-line py-3.5 pr-3">
@@ -33,13 +32,6 @@ export function IdentityCardView({ card, title }: { card: IdentityCard; title: s
             <dd className="mt-0.5 font-serif text-[1rem] leading-snug font-bold text-ink">{card.inner}</dd>
           </div>
         </dl>
-        <p className="mt-4 text-center text-cap text-sub">
-          {card.tags.map((t) => (
-            <span key={t} className="mx-1.5 inline-block">
-              {t}
-            </span>
-          ))}
-        </p>
         <ul className="mt-6 border-t border-line">
           {card.cards.map((c) => (
             <li key={c.system} className="grid grid-cols-[4.75rem_1fr] gap-3 border-b border-line py-3">

@@ -42,8 +42,7 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
     }
     return (
       <div className="wrap py-16">
-        <p className="kicker">잠시 문제가 생겼어요</p>
-        <h1 className="mt-2 text-title1 text-ink">화면을 그리다 멈췄어요</h1>
+        <h1 className="text-title1 text-ink">화면을 그리다 멈췄어요</h1>
         <p className="mt-3 text-ui text-sub">새로고침하면 대부분 해결돼요. 그래도 같으면 처음부터 다시 입력해 주세요. 입력한 정보는 서버로 보내지 않아요.</p>
         <div className="mt-8 space-y-2">
           <button type="button" className="btn-primary w-full" onClick={() => window.location.reload()}>

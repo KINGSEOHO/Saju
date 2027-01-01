@@ -125,7 +125,7 @@ export function GaeunTaste({ g, sealed = false }: { g: ConcernGaeun; sealed?: bo
   const rest = g.close.length + g.away.length - (side ? 1 : 0);
   return (
     <section className="mt-12 rounded-2xl border border-line px-5 py-5" aria-label={`${g.title} 한 가지`}>
-      <p className="kicker">{g.title} · 하나 먼저</p>
+      <h3 className="text-ui font-semibold text-ink">{g.title} · 하나 먼저</h3>
       <div className="mt-4 flex gap-4">
         <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft font-serif text-title3 font-bold text-accent">
           {t.icon}
