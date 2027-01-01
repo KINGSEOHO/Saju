@@ -272,7 +272,7 @@ export function BirthFlow({ step }: { step: number }) {
             {!d.timeUnknown ? (
               <>
                 <label className="block">
-                  <span className="text-label font-semibold text-ink-2">태어난 시각 4자리 (24시간)</span>
+                  <span className="text-label font-semibold text-ink-2">태어난 시각 4자리 (24시간 · 오후 3시 5분은 1505)</span>
                   <input
                     className="field mt-2 h-16 text-[24px] font-semibold tracking-wide"
                     inputMode="numeric"
