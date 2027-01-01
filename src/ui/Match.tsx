@@ -203,6 +203,17 @@ function PartnerForm({ a, p, update, onSubmit }: { a: SajuAnalysis; p: PartnerDr
       <button type="submit" className="btn-primary mt-4 w-full" disabled={!valid}>
         {p.relation === 'ex' ? '재회 흐름 보기' : '궁합 보기'}
       </button>
+      {!valid && (
+        <p className="mt-2 text-center text-label text-sub" aria-live="polite" data-match-missing>
+          {!date.ok
+            ? '상대의 생년월일 8자리를 넣으면 버튼이 켜져요.'
+            : !(p.timeUnknown || time.ok)
+              ? '태어난 시각을 넣거나 ‘시간을 몰라요’를 누르면 버튼이 켜져요.'
+              : p.gender === ''
+                ? '상대의 성별을 고르면 버튼이 켜져요.'
+                : '헤어진 때를 확인하면 버튼이 켜져요.'}
+        </p>
+      )}
     </form>
   );
 }

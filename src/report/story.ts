@@ -496,7 +496,7 @@ export function buildStories(a: SajuAnalysis, sections: ReportSection[]): Partia
     summary.push({
       title: '인생의 큰 흐름',
       text: W(
-        `사주는 10년마다 바뀌는 큰 운(대운)을 따라 흘러가요. {who}의 인생을 길게 놓고 보면 ${shape} 가장 순풍이 부는 10년은 만 ${Math.floor(best.startAge)}세부터(${best.startYear}~${best.endYear}년), 가장 몸을 낮춰야 하는 10년은 만 ${Math.floor(worst.startAge)}세부터(${worst.startYear}~${worst.endYear}년)예요.`,
+        `사주는 10년마다 바뀌는 큰 운(대운)을 따라 흘러가요. {who}의 인생을 길게 놓고 보면 ${shape} 가장 순풍이 부는 10년은 만 ${Math.floor(best.startAge)}세부터(${best.startYear}~${best.endYear}년), ${worst.endYear < a.currentSajuYear ? '가장 몸을 낮춰야 했던' : '가장 몸을 낮춰야 하는'} 10년은 만 ${Math.floor(worst.startAge)}세부터(${worst.startYear}~${worst.endYear}년)예요.`,
       ),
       basis: `대운 평균 점수 초년 ${early.toFixed(0)} · 중년 ${mid.toFixed(0)} · 말년 ${late.toFixed(0)}`,
     });

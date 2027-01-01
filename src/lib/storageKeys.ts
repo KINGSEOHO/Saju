@@ -25,6 +25,8 @@ export const STORAGE = {
   account: 'mg_account_v1',
   /** 휴대폰 결제창이 다른 주소로 넘어갔다 돌아올 때 — 결제 번호와 돌아갈 화면 (sessionStorage) */
   payReturn: 'mg_pay_return_v1',
+  /** 위와 같은 내용을 이 브라우저에도 잠깐 적어 둔다 (localStorage) — 결제 앱이 새 탭으로 돌려보냈을 때 하던 화면을 찾으려고. 돌아오면 지운다 */
+  payReturnKeep: 'mg_pay_return_keep_v1',
   /** 심사용 접속 표시 — 심사용 주소로 들어온 브라우저에만 남는다 (localStorage) */
   review: 'mg_review_v1',
   /** 시안 전용 — 이 기기에서 쓴 무료 코드 */

@@ -166,6 +166,7 @@ function checkInput(input: BirthInput) {
   const again = '생년월일을 다시 입력해 주세요.';
   const { year: y, month: m, day: d } = input;
   if (!Number.isInteger(y)) throw new Error(`태어난 해를 알 수 없어요. ${again}`);
+  if (y < 1900 || y > 2100) throw new Error(`태어난 해는 1900년부터 2100년 사이여야 해요. ${again}`);
   if (!Number.isInteger(m) || m < 1 || m > 12) throw new Error(`월은 1부터 12 사이여야 해요. ${again}`);
   if (!Number.isInteger(d) || d < 1 || d > 31) throw new Error(`날짜가 올바르지 않아요. ${again}`);
   if (input.calendar === 'solar') {

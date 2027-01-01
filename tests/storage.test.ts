@@ -40,6 +40,7 @@ describe('이용자 기록 이름표는 바뀌지 않는다', () => {
       previewLast: 'mg_preview_last',
       account: 'mg_account_v1',
       payReturn: 'mg_pay_return_v1',
+      payReturnKeep: 'mg_pay_return_keep_v1',
       review: 'mg_review_v1',
       demoCoupons: 'mg_demo_coupons',
       eventSeen: 'mg_event_seen_v1',

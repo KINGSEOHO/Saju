@@ -68,7 +68,13 @@ function loadSdk(): Promise<PortOneSdk> {
   sdk ??= new Promise((ok, fail) => {
     const s = document.createElement('script');
     s.src = 'https://cdn.portone.io/v2/browser-sdk.js';
-    s.onload = () => ((window as unknown as { PortOne?: PortOneSdk }).PortOne ? ok((window as unknown as { PortOne: PortOneSdk }).PortOne) : fail(new Error('sdk')));
+    s.onload = () => {
+      const got = (window as unknown as { PortOne?: PortOneSdk }).PortOne;
+      if (got) return ok(got);
+      // 스크립트는 왔는데 결제창이 없으면 다음에 다시 불러오게 잊는다
+      sdk = null;
+      fail(new Error('sdk'));
+    };
     s.onerror = () => {
       sdk = null;
       fail(new Error('sdk'));
@@ -171,26 +177,33 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     const prep = await call('prepare', { code, purchase: p, season });
     if (!prep.ok) return { ok: false, reason: prep.reason === 'owned' ? 'owned' : prep.reason === 'price' ? 'price' : 'fail', detail: tech(`주문 준비: ${String(prep.reason)}`) };
     const paymentId = prep.paymentId as string;
+    const pending: Pending = {
+      paymentId,
+      hash: location.hash,
+      open: p.item,
+      kind: p.kind,
+      amount: p.amount,
+      y: Math.round(window.scrollY),
+      ...(viaOf(p.item) ? { via: viaOf(p.item) } : {}),
+      ...(p.promo ? { promo: 1 } : {}),
+      ...(buyer?.method ? { method: buyer.method } : {}),
+      ...(buyer && !buyer.phone ? { lean: 1 } : {}),
+    };
     try {
-      sessionStorage.setItem(
-        STORAGE.payReturn,
-        JSON.stringify({
-          paymentId,
-          hash: location.hash,
-          open: p.item,
-          kind: p.kind,
-          amount: p.amount,
-          ...(viaOf(p.item) ? { via: viaOf(p.item) } : {}),
-          ...(p.promo ? { promo: 1 } : {}),
-          ...(buyer?.method ? { method: buyer.method } : {}),
-          ...(buyer && !buyer.phone ? { lean: 1 } : {}),
-        }),
-      );
+      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify(pending));
     } catch {
       /* 돌아온 주소에서 결제 번호로 확인한다 */
     }
+    keepPending(pending);
     at('결제창 스크립트');
-    const PortOne = await loadSdk();
+    let PortOne: PortOneSdk;
+    try {
+      PortOne = await loadSdk();
+    } catch (e) {
+      // 결제창을 못 열었으면 '결제창에 가 있는 중' 표시를 지운다 (남겨 두면 다음에 열 때 돌아오지 못한 결제로 잘못 센다)
+      dropPending();
+      throw e;
+    }
     at('결제창 열기');
     const res = await PortOne.requestPayment({
       storeId: PORTONE_STORE_ID,
@@ -210,11 +223,7 @@ async function payFlow(p: Purchase, season: { year: number; title: string }, buy
     });
     // 컴퓨터에서는 여기로 돌아온다 (휴대폰은 주소가 넘어가서 resumePayment가 마저 한다)
     // 결제창이 이 화면에서 끝났으니 '결제창에 가 있는 중' 표시를 지운다 (남겨 두면 다음에 열 때 돌아오지 못한 결제로 잘못 센다)
-    try {
-      sessionStorage.removeItem(STORAGE.payReturn);
-    } catch {
-      /* noop */
-    }
+    dropPending();
     if (!res || res.code) {
       if (!userCancelled(res)) needFullBuyer(buyer);
       return {
@@ -244,6 +253,46 @@ interface Pending {
   lean?: number;
   /** 어느 자리에서 넘어와 샀는지 (lib/next.ts) */
   via?: string;
+  /** 결제하러 갈 때 보던 높이 — 카드 결제처럼 펼칠 칸이 없을 때 그 자리로 돌아간다 */
+  y?: number;
+  /** 적어 둔 시각 (이 브라우저에 남긴 것만) */
+  at?: number;
+}
+
+/** 결제 앱이 새 탭으로 돌려보내면 탭에 적어 둔 것이 없다 — 같은 브라우저에서 찾을 수 있게 3시간만 함께 적어 둔다 (이름·생일은 주소 # 뒤 그대로, 서버로 가지 않는다) */
+const KEEP_MS = 3 * 60 * 60 * 1000;
+function keepPending(pending: Pending): void {
+  try {
+    localStorage.setItem(STORAGE.payReturnKeep, JSON.stringify({ ...pending, at: Date.now() }));
+  } catch {
+    /* 못 적으면 탭에 적어 둔 것만 쓴다 */
+  }
+}
+function keptPending(paymentId: string | null): Pending {
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORAGE.payReturnKeep) ?? '{}') as Pending;
+    localStorage.removeItem(STORAGE.payReturnKeep);
+    if (!kept.paymentId || !kept.at || Date.now() - kept.at > KEEP_MS) return {};
+    return paymentId && paymentId !== kept.paymentId ? {} : kept;
+  } catch {
+    return {};
+  }
+}
+function dropPending(): void {
+  try {
+    sessionStorage.removeItem(STORAGE.payReturn);
+    localStorage.removeItem(STORAGE.payReturnKeep);
+  } catch {
+    /* noop */
+  }
+}
+
+/** 결제 확인이 알려 준 구매 코드가 이 브라우저의 코드와 다르면(다른 브라우저에서 결제를 시작함) 이 브라우저에서도 열리게 잇는다 */
+async function adoptCode(code: string): Promise<void> {
+  const mine = readCode();
+  if (mine === code) return;
+  if (!mine) return writeCode(code);
+  await payApi.redeem(code).catch(() => null);
 }
 
 /** 휴대폰은 결제창에서 돌아오며 화면을 새로 그려서, 단계별 측정(결제 완료·닫음·안 됨)을 여기서 남긴다 */
@@ -284,6 +333,7 @@ export function resumeAbandoned(): void {
   try {
     saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}');
     if (!saved.paymentId) return;
+    localStorage.removeItem(STORAGE.payReturnKeep);
     if (saved.open) sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ open: saved.open }));
     else sessionStorage.removeItem(STORAGE.payReturn);
   } catch {
@@ -320,11 +370,14 @@ export function resumePayment(): void {
   } catch {
     /* 저장된 화면이 없으면 첫 화면으로 */
   }
+  // 새 탭으로 돌아왔으면 탭에 적어 둔 것이 없다 — 이 브라우저에 적어 둔 것으로 찾는다
+  const kept = keptPending(q.get('paymentId'));
+  if (!saved.paymentId && !saved.hash) saved = kept;
   const paymentId = q.get('paymentId') ?? saved.paymentId;
   // 결제하던 고민 리포트를 다시 펼치도록 결과 화면에 남겨 둔다 (ResultPage가 읽고 지운다)
   if (saved.open) {
     try {
-      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ open: saved.open }));
+      sessionStorage.setItem(STORAGE.payReturn, JSON.stringify({ open: saved.open, ...(saved.y ? { y: saved.y } : {}) }));
     } catch {
       /* 못 남기면 맨 위에서 시작 */
     }
@@ -343,13 +396,35 @@ export function resumePayment(): void {
     window.alert(`결제를 마치지 못했어요.\n(${tech(`결제창: ${q.get('code')} ${q.get('pgCode') ?? ''} `) ?? ''}${q.get('pgMessage') ?? q.get('message') ?? ''} · 결제 번호 ${paymentId})`);
     return;
   }
-  void confirmPayment(paymentId, `돌아옴 tx ${q.get('txId') ? 'O' : 'X'}`, q.get('paymentToken') ?? undefined)
-    .then((r) => {
+  const said = `돌아옴 tx ${q.get('txId') ? 'O' : 'X'}`;
+  const token = q.get('paymentToken') ?? undefined;
+  // 돌아온 직후에는 통신이 잠깐 끊길 때가 있다 — 한 번 더 물어보고, 그래도 안 되면 손님에게 알린다 (말없이 잠긴 채 두지 않는다)
+  const ask = () => confirmPayment(paymentId, said, token);
+  const lost = !saved.hash;
+  void ask()
+    .catch(() => new Promise<void>((ok) => window.setTimeout(ok, 2500)).then(ask))
+    .then(async (r) => {
       mark(r.ok ? 'paid' : 'pay_fail', r.ok ? undefined : r.why);
-      if (!r.ok) window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
-      else if (r.code) void import('../ui/PurchaseCode.tsx').then((m) => m.showPurchaseCode(r.code as string, undefined, r.gift, saved.kind !== 'cards' && !saved.promo, saved.kind === 'cards'));
+      if (!r.ok) return window.alert(`결제를 마치지 못했어요.\n(${r.detail ?? ''})`);
+      if (!r.code) return;
+      const code = r.code;
+      await adoptCode(code);
+      void import('../ui/PurchaseCode.tsx').then((m) =>
+        m.showPurchaseCode(
+          code,
+          undefined,
+          r.gift,
+          saved.kind !== 'cards' && !saved.promo,
+          saved.kind === 'cards',
+          undefined,
+          lost ? '보던 화면을 찾지 못했어요. 생일을 다시 넣으면 산 리포트가 바로 열려요.' : undefined,
+        ),
+      );
     })
-    .catch(() => null)
+    .catch(() => {
+      mark('pay_fail', 'confirm net');
+      window.alert(`결제 확인이 늦어지고 있어요. 돈이 나갔다면 잠시 뒤 화면을 새로 고쳐 주세요. 산 리포트가 열려요.\n(결제 번호 ${paymentId})`);
+    })
     .then(() => {
       window.dispatchEvent(new Event('mg-account'));
       window.dispatchEvent(new Event('mg-pay-open'));

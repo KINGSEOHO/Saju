@@ -211,7 +211,7 @@ export function ElementWheel({ percent, me }: { percent: Record<Element, number>
   const rank = [...ELEMENTS].sort((a, b) => percent[b] - percent[a]);
   const r = (e: Element) => (percent[e] > 0 ? 17 + Math.sqrt(percent[e]) * 4.2 : 20);
   return (
-    <svg viewBox="0 0 320 312" className="mx-auto w-full max-w-[340px]" role="img" aria-label={`다섯 기운의 세기. ${rank.map((e) => `${EL_WORD[e]} ${percent[e].toFixed(0)}%`).join(', ')}`}>
+    <svg viewBox="0 0 320 334" className="mx-auto w-full max-w-[340px]" role="img" aria-label={`다섯 기운의 세기. ${rank.map((e) => `${EL_WORD[e]} ${percent[e].toFixed(0)}%`).join(', ')}`}>
       {ELEMENTS.map((e, i) => {
         const [x1, y1] = WHEEL_AT[e];
         const [x2, y2] = WHEEL_AT[ELEMENTS[(i + 1) % 5]];

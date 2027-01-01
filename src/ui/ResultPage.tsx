@@ -5,7 +5,7 @@ import { takeGoMatch } from '../lib/goMatch.ts';
 import { TodayCard } from './Today.tsx';
 import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, TRIM_FREE } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
-import { entOf, sajuKey } from '../lib/entitlements.ts';
+import { entOf, isOpen, sajuKey } from '../lib/entitlements.ts';
 import { EventGate } from './PurchaseCode.tsx';
 import { analyze, BRANCHES, pillarHanja, STEMS, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { groupOf } from '../engine/tenGods.ts';
@@ -191,7 +191,25 @@ function ConcernContent({ id, a, report }: { id: ConcernId; a: SajuAnalysis; rep
 }
 
 /** 세부 풀이와 고민 리포트가 함께 쓰는 펼침 줄. 펼친 줄의 제목은 화면 위에 붙어 다닌다 */
-function Row({ id, title, desc, price, open, onToggle, children }: { id: RowId; title: string; desc: string; price?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Row({
+  id,
+  title,
+  desc,
+  price,
+  owned,
+  open,
+  onToggle,
+  children,
+}: {
+  id: RowId;
+  title: string;
+  desc: string;
+  price?: string;
+  /** 이미 산 리포트 — 값 대신 '열림' */ owned?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
   return (
     <li className="border-b border-line">
       <button
@@ -207,7 +225,7 @@ function Row({ id, title, desc, price, open, onToggle, children }: { id: RowId; 
           <span className="mt-0.5 block text-cap text-sub">{open ? '접으려면 다시 누르세요' : desc}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          {price && <span className="text-label text-ink-2 tabular-nums">{price}</span>}
+          {owned ? <span className="text-label font-semibold text-accent">열림</span> : price && <span className="text-label text-ink-2 tabular-nums">{price}</span>}
           <Chevron open={open} />
         </span>
       </button>
@@ -317,29 +335,21 @@ const priceOf = (id: ConcernId) => (id === 'match' ? `${won(PRICES.partner)}/1�
 function BundleNote({ a, onBuy }: { a: SajuAnalysis; onBuy?: () => void }) {
   const year = seasonOf(a).title;
   const each = PRICES.concern * 4 + PRICES.year;
-  const body = (
-    <>
-      <div className="min-w-0">
-        <p className="text-label font-semibold text-ink">전체 묶음</p>
-        <p className="mt-0.5 text-cap text-sub">
-          이직·진로, 연애·결혼, 돈, 시험·합격과 {year}. 하나씩 사면 {won(each)}이에요. 궁합·재회는 들어 있지 않고 상대마다 {won(PRICES.partner)}이에요.
-        </p>
-      </div>
-      <p className="shrink-0 text-right font-serif text-title3 font-bold text-ink tabular-nums">
-        {won(PRICES.all)}
-        {onBuy && (
-          <Suspense fallback={null}>
-            <BundleCta a={a} />
-          </Suspense>
-        )}
-      </p>
-    </>
-  );
-  if (!onBuy) return <div className="panel mt-6 flex items-center justify-between gap-4">{body}</div>;
   return (
-    <button type="button" data-bundle-buy onClick={onBuy} className="panel mt-6 flex w-full items-center justify-between gap-4 text-left transition-colors active:bg-fill">
-      {body}
-    </button>
+    <div className="panel mt-6" data-bundle>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-ui font-bold text-ink">전체 묶음</p>
+        <p className="shrink-0 font-serif text-title3 font-bold text-ink tabular-nums">{won(PRICES.all)}</p>
+      </div>
+      <p className="mt-1 text-label text-sub">
+        이직·진로, 연애·결혼, 돈, 시험·합격과 {year}. 하나씩 사면 {won(each)}이에요. 궁합·재회는 들어 있지 않고 상대마다 {won(PRICES.partner)}이에요.
+      </p>
+      {onBuy && (
+        <Suspense fallback={null}>
+          <BundleCta a={a} onBuy={onBuy} />
+        </Suspense>
+      )}
+    </div>
   );
 }
 
@@ -367,15 +377,25 @@ export default function Result({ input }: { input: BirthInput }) {
   useEffect(() => {
     const reopen = () => {
       let id: string | undefined;
+      let y: number | undefined;
       try {
-        const saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}') as { paymentId?: string; open?: string };
+        const saved = JSON.parse(sessionStorage.getItem(STORAGE.payReturn) ?? '{}') as { paymentId?: string; open?: string; y?: number };
         if (saved.paymentId) return; // 아직 결제창에 가 있는 중
         id = saved.open;
+        y = saved.y;
         sessionStorage.removeItem(STORAGE.payReturn);
       } catch {
         return;
       }
-      if (!id || !CONCERNS.some((c) => c.id === id)) return;
+      if (!id) return;
+      // 카드 결제처럼 펼칠 칸이 없으면 결제하러 갈 때 보던 높이로 돌아간다 (맨 위에서 다시 찾지 않게)
+      if (!CONCERNS.some((c) => c.id === id)) {
+        if (!y) return;
+        const to = y;
+        setIntro(false);
+        window.setTimeout(() => window.scrollTo({ top: to }), 400);
+        return;
+      }
       setIntro(false);
       setTab('concern');
       setOpen(id as ConcernId);
@@ -466,7 +486,8 @@ export default function Result({ input }: { input: BirthInput }) {
   /** 카드가 잠겼는지 — 결제를 팔 때만, '카드 전부 열기'를 샀거나 다른 리포트를 하나라도 산 사람에게는 열려 있다 */
   const cardsLocked = CARDS_LOCK && !entOf(acct.purchases, sajuKey(a), seasonKey(a)).cards;
   /** 이 사주로 돈을 내고 산 것이 있는지 — 오늘의 운세가 열린다 */
-  const payer = entOf(acct.purchases, sajuKey(a), seasonKey(a)).cards;
+  const ent = entOf(acct.purchases, sajuKey(a), seasonKey(a));
+  const payer = ent.cards;
   const todayOn = (PAYWALL_DEMO || !BETA_FREE) && !TOSS;
   /** 카드 귀퉁이 표시 (결제를 팔 때만) */
   const badgeOf = (id: Sec) => (!CARDS_LOCK ? undefined : id === 'report' ? '무료' : !cardsLocked ? '열림' : id === 'webtoon' ? '1화 무료' : '미리보기');
@@ -742,7 +763,7 @@ export default function Result({ input }: { input: BirthInput }) {
           )}
           <ul className="mt-4 border-t border-line">
             {concernsFor(a).map((c) => (
-              <Row key={c.id} id={c.id} title={c.title} desc={c.ask} price={priceOf(c.id)} open={open === c.id} onToggle={() => toggle(c.id)}>
+              <Row key={c.id} id={c.id} title={c.title} desc={c.ask} price={priceOf(c.id)} owned={c.id !== 'match' && isOpen(ent, c.id)} open={open === c.id} onToggle={() => toggle(c.id)}>
                 <ConcernContent id={c.id} a={a} report={report} />
               </Row>
             ))}

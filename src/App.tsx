@@ -248,7 +248,8 @@ const HomeSample = lazy(() => import('./ui/HomeSample.tsx').catch(() => ({ defau
 function seasonYear(): number | null {
   const kst = new Date(Date.now() + 9 * 3600_000);
   const y = kst.getUTCMonth() + 1 >= 10 ? kst.getUTCFullYear() + 1 : kst.getUTCFullYear();
-  return y === 2027 ? y : null;
+  // 입춘이 지나면 상품 이름이 '올해 운세'로 바뀌므로 '신년운세' 안내는 내린다
+  return y === 2027 && Date.now() < IPCHUN_2027 ? y : null;
 }
 
 /** 2027년 입춘 — 2027-02-04 10:46 한국 시각 (엔진 값과 같은지 tests/home.test.ts가 지킨다) */

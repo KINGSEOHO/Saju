@@ -750,8 +750,22 @@ export function generateReport(a: SajuAnalysis): Report {
     const best = [...d].sort((x, y) => y.score - x.score)[0];
     const worst = [...d].sort((x, y) => x.score - y.score)[0];
     const signals = (flags: string[]) => (flags.length ? ` 함께 오는 신호: ${flags.map((f) => f.split(': ')[1] ?? f).join(', ')}.` : '');
-    items.push(S(`가장 순풍이 부는 10년: 만 ${Math.floor(best.startAge)}세부터(${best.startYear}~${best.endYear}년). ${GROUP_LUCK_THEME[groupOf(best.stemTenGod)]}.`, 'positive', `${pillarKo(best.pillar)} 대운 · 점수 ${best.score}`));
-    items.push(S(`가장 몸을 낮출 10년: 만 ${Math.floor(worst.startAge)}세부터(${worst.startYear}~${worst.endYear}년). 이 시기에는 확장보다 방어가 원칙이에요.`, 'negative', `${pillarKo(worst.pillar)} 대운 · 점수 ${worst.score}`));
+    items.push(
+      S(
+        `가장 순풍이 부는 10년: 만 ${Math.floor(best.startAge)}세부터(${best.startYear}~${best.endYear}년). ${GROUP_LUCK_THEME[groupOf(best.stemTenGod)]}.`,
+        'positive',
+        `${pillarKo(best.pillar)} 대운 · 점수 ${best.score}`,
+      ),
+    );
+    items.push(
+      S(
+        worst.endYear < a.currentSajuYear
+          ? `가장 몸을 낮춰야 했던 10년: 만 ${Math.floor(worst.startAge)}세부터(${worst.startYear}~${worst.endYear}년). 이미 지나온 시기예요.`
+          : `가장 몸을 낮출 10년: 만 ${Math.floor(worst.startAge)}세부터(${worst.startYear}~${worst.endYear}년). 이 시기에는 확장보다 방어가 원칙이에요.`,
+        'negative',
+        `${pillarKo(worst.pillar)} 대운 · 점수 ${worst.score}`,
+      ),
+    );
     if (a.currentDaeun) {
       const c = a.currentDaeun;
       items.push(S(`지금은 ${c.startYear}~${c.endYear}년의 10년을 지나고 있어요. ${GROUP_LUCK_THEME[groupOf(c.stemTenGod)]}.${signals(c.flags)}`, c.score >= 58 ? 'positive' : c.score < 42 ? 'negative' : 'neutral', `${pillarKo(c.pillar)} 대운 · 점수 ${c.score}${c.flags.length ? ` · ${c.flags.map((f) => f.split(':')[0]).join(', ')}` : ''}`));

@@ -276,7 +276,7 @@ export function BirthFlow({ step }: { step: number }) {
                   <input
                     className="field mt-2 h-16 text-[24px] font-semibold tracking-wide"
                     inputMode="numeric"
-                    placeholder="예) 0730, 오후 3시 5분은 1505"
+                    placeholder="예) 0730"
                     value={formatTime(d.time)}
                     onChange={(e) => update({ time: e.target.value.replace(/\D/g, '').slice(0, 4) })}
                     autoFocus

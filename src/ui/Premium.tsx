@@ -90,11 +90,11 @@ function Teaser({ lines }: { lines: string[] }) {
 function LockedBlur({ outline }: { outline?: string[] }) {
   if (!outline?.length) return <Veil rows={8} className="mt-8" />;
   return (
-    <div className="mt-10 space-y-10">
-      {outline.map((t, i) => (
+    <div className="mt-10 space-y-6">
+      {outline.map((t) => (
         <section key={t}>
           <h4 className="text-title3 text-ink">{t}</h4>
-          <Veil rows={i % 2 ? 3 : 4} />
+          <Veil rows={2} />
         </section>
       ))}
     </div>
@@ -187,7 +187,7 @@ function KeepReport({ id, what, line }: { id: string; what: string; line?: strin
       </p>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary" onClick={toKakao}>
-          내 카톡으로 보내기
+          카톡으로 보내기
         </button>
         <button
           type="button"
@@ -226,7 +226,23 @@ function buyerHint(name: string, digits: string, email: string, nameOnly: boolea
 }
 
 /** 버튼을 누른 뒤 한 번 더 확인 — 무료는 하나뿐이라 실수로 쓰지 않게, 유료는 금액을 다시 보여 준다 */
-function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: string; busy: boolean; onYes: (buyer?: Buyer) => void; onNo: () => void; onRestore?: () => void }) {
+function Confirm({
+  o,
+  what,
+  busy,
+  onYes,
+  onNo,
+  onRestore,
+  fresh,
+}: {
+  o: Offer;
+  what: string;
+  busy: boolean;
+  onYes: (buyer?: Buyer) => void;
+  onNo: () => void;
+  onRestore?: () => void;
+  /** 이 화면에 결제 기록이 없는지 — 없으면 '전에 결제한 적 있나요?'를 맨 위에서 묻는다 */ fresh?: boolean;
+}) {
   const free = o.kind === 'free' || o.kind === 'partnerFree';
   // 돈이 나가는 결제는 상품·금액 확인과 청약철회 제한(전자상거래법 제17조 제2항 제5호)에 먼저 동의받는다
   const [agree, setAgree] = useState(false);
@@ -259,11 +275,28 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
   // 숨긴 칸은 지난번에 기억해 둔 값이 온전할 때만 함께 넘긴다 (없으면 이름만)
   const okPhone = /^01\d{8,9}$/.test(digits) ? digits : '';
   const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? email.trim() : '';
+  // 동의와 구매자 정보가 다 차면 결제 버튼이 화면에 들어오게 옮긴다 (긴 동의 글 아래에 있어 안 보일 때가 많다)
+  const ready = free || (agree && adult && privacy && (!needEmail || emailOk));
+  const payRef = useRef<HTMLButtonElement>(null);
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    if (ready && !wasReady.current) payRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    wasReady.current = ready;
+  }, [ready]);
   return (
     <div className="panel mt-4" role="alertdialog" aria-label="잠금 해제 확인">
       <p className="text-ui font-bold text-ink">
-        {o.kind === 'free' ? `‘${what}’ 고민을 무료로 열까요?` : o.kind === 'partnerFree' ? `${what} 상세 리포트를 무료로 열까요?` : `${o.cost.toLocaleString('ko-KR')}원을 결제할까요?`}
+        {o.kind === 'free' ? `‘${what}’ 고민을 무료로 열까요?` : o.kind === 'partnerFree' ? `${what} 상세 리포트를 무료로 열까요?` : `${o.kind === 'all' ? '전체 묶음 ' : ''}${o.cost.toLocaleString('ko-KR')}원을 결제할까요?`}
       </p>
+      {!free && o.kind === 'all' && <p className="mt-1 text-label text-ink-2">{what}</p>}
+      {fresh && onRestore && !busy && (
+        <p className="mt-3 rounded-xl border border-line bg-bg px-4 py-3 text-label text-ink-2" data-pay-history>
+          전에 결제한 적 있나요? 다른 휴대폰이나 카카오톡 안에서 샀다면{' '}
+          <button type="button" className="link font-semibold" onClick={onRestore}>
+            구매 코드로 먼저 불러오기
+          </button>
+        </p>
+      )}
       <p className="mt-1 text-label text-sub">
         {o.kind === 'free'
           ? '무료로는 고민 하나만 열 수 있어요. 다른 고민이 더 궁금하다면 그쪽에 쓰는 게 좋아요.'
@@ -424,6 +457,7 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
         {/* 한 번 누르면 끝날 때까지 잠근다 — 두 번 눌러 두 번 결제되지 않게 */}
         <button
           type="button"
+          ref={payRef}
           className="btn-primary"
           onClick={() => {
             const buyer = needEmail ? { name: name.trim(), phone: nameOnly ? okPhone : digits, email: nameOnly ? okEmail : email.trim(), method } : undefined;
@@ -436,8 +470,8 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
           {busy ? '결제하는 중…' : free ? '무료로 열기' : `${o.cost.toLocaleString('ko-KR')}원 결제하기`}
         </button>
       </div>
-      {onRestore && !busy && (
-        <button type="button" className="link mx-auto mt-3 block text-label" onClick={onRestore}>
+      {onRestore && !fresh && !busy && (
+        <button type="button" className="link tap mx-auto mt-3 block text-label" onClick={onRestore}>
           다른 휴대폰이나 카카오톡에서도 산 적 있다면 먼저 불러오기
         </button>
       )}
@@ -445,31 +479,18 @@ function Confirm({ o, what, busy, onYes, onNo, onRestore }: { o: Offer; what: st
   );
 }
 
-/** 이 화면에 결제 기록이 없을 때 결제 전에 한 번 묻는다 — 다른 기기에서 산 사람이 모르고 또 결제하지 않게 */
-function History({ onNew, onRestore, onNo }: { onNew: () => void; onRestore: () => void; onNo: () => void }) {
-  return (
-    <div className="panel mt-4" role="alertdialog" aria-label="결제한 적 있는지 확인" data-pay-history>
-      <p className="text-ui font-bold text-ink">전에 결제한 적 있나요?</p>
-      <p className="mt-1 text-label text-sub">
-        이 화면에는 아직 결제 기록이 없어요. 다른 휴대폰에서 결제했거나, 같은 휴대폰이라도 카카오톡 안에서 결제했다면 기록이 따로 있어요. 구매 코드로 먼저 불러오면 이미 산 리포트는 다시 결제하지
-        않아도 돼요.
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" className="btn-secondary" onClick={onRestore}>
-          결제한 적 있어요
-        </button>
-        <button type="button" className="btn-primary" onClick={onNew}>
-          처음 결제해요
-        </button>
-      </div>
-      <button type="button" className="link mx-auto mt-3 block text-label" onClick={onNo}>
-        취소
-      </button>
-    </div>
-  );
-}
-
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+
+/** 결제 확인 창을 열 때 기록을 하나 쌓는다 — 휴대폰 '뒤로 가기'가 창만 닫게. 풀이 창(Sheet) 안에서는 그 창의 기록을 그대로 쓴다 */
+/** 전체 묶음으로 열리는 것 — 결제 완료 창에 적는다 */
+const ALL_NAMES = '이직·진로, 연애·결혼, 돈, 시험·합격, 신년운세';
+
+function pushPayState() {
+  if (!window.history.state?.mgSheet && !window.history.state?.mgPay) window.history.pushState({ mgPay: true }, '');
+}
+function popPayState() {
+  if (window.history.state?.mgPay) window.history.back();
+}
 
 /** 코드를 넣은 뒤의 안내 — 합친 건수와 겹쳐 낸 돈, 앞으로 쓸 코드 */
 function redeemNote(r: RedeemResult): PayNote {
@@ -692,8 +713,8 @@ export function Premium({
 }) {
   const [note, setNote] = useState(false);
   const [asking, setAsking] = useState<Offer | null>(null);
-  /** 고른 뒤의 단계 — 결제한 적 있는지 묻기 → 금액 확인 (또는 코드로 불러오기) */
-  const [step, setStep] = useState<'history' | 'confirm' | 'redeem'>('confirm');
+  /** 고른 뒤의 단계 — 금액 확인 (또는 코드로 불러오기). '전에 결제한 적 있나요?'는 따로 막지 않고 확인 창 맨 위에서 묻는다 */
+  const [step, setStep] = useState<'confirm' | 'redeem'>('confirm');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<PayNote | null>(null);
   const locked = lockedProp ?? (previewLocked() || !BETA_FREE);
@@ -703,12 +724,14 @@ export function Premium({
   /** 카드 상자는 어느 카드에서 눌렀는지도 남긴다. 고민 리포트는 웹툰 끝·결제 완료 창에서 넘어왔을 때 그 자리를 남긴다 */
   const card = cards?.card ?? viaOf(id);
   const where: FunnelMeta = card ? { card } : {};
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
   const choose = (o: Offer) => {
     track('pay_click', { item: id, offer: offerName(o), amount: o.cost, ...where });
     setDone(null);
     setAsking(o);
-    // 토스에서는 토스 계정으로 구매 기록을 찾으므로 '전에 결제한 적 있나요?'를 묻지 않는다
-    setStep(fresh && !TOSS ? 'history' : 'confirm');
+    setStep('confirm');
+    pushPayState();
   };
   // 맨 위 '전체 묶음' 카드를 눌러서 왔으면 '전부 구매하기'를 바로 연다 (신년운세 칸에서만)
   useEffect(() => {
@@ -733,10 +756,27 @@ export function Premium({
     window.addEventListener('mg-buy-all', go);
     return () => window.removeEventListener('mg-buy-all', go);
   });
-  const close = () => {
+  /** keepState: 결제 완료 창이 이어서 뜰 때 — 쌓아 둔 기록을 그 창이 이어 쓴다 */
+  const close = (keepState = false) => {
+    askingRef.current = null;
     setAsking(null);
     setStep('confirm');
+    if (!keepState) popPayState();
   };
+  // 휴대폰 '뒤로 가기'로 확인 창만 닫는다 (결과 화면을 벗어나지 않게). 결제하는 중에는 그대로 둔다
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  useEffect(() => {
+    const onPop = () => {
+      if (!askingRef.current || busyRef.current || window.history.state?.mgPay) return;
+      const o = askingRef.current;
+      track('pay_back', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
+      setAsking(null);
+      setStep('confirm');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  });
   /** 결제창을 열기 전에 금액 확인(또는 '전에 결제한 적 있나요?') 창을 닫음 — 결제창을 닫은 것(pay_cancel)과 따로 센다 */
   const back = () => {
     if (asking && !busy) track('pay_back', { item: id, offer: offerName(asking), amount: asking.cost, ...where }, false);
@@ -760,7 +800,7 @@ export function Premium({
     // 시안에서는 흉내 서버가 바로 확인한다. 실제로는 결제 확인 서버가 최신 기록으로 다시 본 뒤에만 승인한다
     const r = await onTake!(o, buyer).catch(() => null);
     setBusy(false);
-    close();
+    close(!!r && r.ok && !TOSS);
     if (!r) {
       track('pay_fail', { item: id, offer: offerName(o), amount: o.cost, ...where }, false);
       return setDone({ title: '결제를 마치지 못했어요.', text: '잠시 뒤 다시 해 주세요.' });
@@ -771,7 +811,7 @@ export function Premium({
     if (r.ok) {
       track('paid', { item: id, offer: offerName(o), amount: o.cost, ...(buyer?.method ? { method: buyer.method } : {}), ...where }, false);
       if (TOSS) return setDone({ title: '결제됐어요.', text: '바로 아래에서 볼 수 있어요.' });
-      showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code, !!cards);
+      showPurchaseCode(r.code, undefined, r.gift, !cards && !o.promo?.code, !!cards, cards ? '세부 풀이 카드와 웹툰' : o.kind === 'all' ? ALL_NAMES : (what ?? title));
       return setDone({
         title: '결제됐어요.',
         code: r.code,
@@ -827,12 +867,10 @@ export function Premium({
         {done && <PayNotice n={done} />}
         {pay && asking ? (
           <div data-pay-ask>
-            {step === 'history' ? (
-              <History onNew={() => setStep('confirm')} onRestore={() => setStep(redeem ? 'redeem' : 'confirm')} onNo={back} />
-            ) : step === 'redeem' && redeem ? (
-              <Redeem onPromo={promoDone} open onRedeem={redeem} onDone={restored} onBack={() => setStep(fresh ? 'history' : 'confirm')} />
+            {step === 'redeem' && redeem ? (
+              <Redeem onPromo={promoDone} open onRedeem={redeem} onDone={restored} onBack={() => setStep('confirm')} />
             ) : (
-              <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} onRestore={!fresh && redeem ? () => setStep('redeem') : undefined} />
+              <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} fresh={fresh} onRestore={redeem ? () => setStep('redeem') : undefined} />
             )}
           </div>
         ) : (
@@ -849,9 +887,8 @@ export function Premium({
                   {offers![0].label}
                 </button>
                 <p className="mt-2.5 text-cap leading-relaxed text-sub" data-pay-facts>
-                  결제하면 바로 열려요 · 고민 리포트를 사면 함께 열려요
+                  결제하면 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
                 </p>
-                <p className="mt-1 text-cap leading-relaxed text-sub">결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요</p>
                 {/* 보조 선택지 — 지금 있는 신년운세 구매로 잇는다 (새 상품이 아니다). 버튼 안에 실제로 낼 금액을 함께 적는다 */}
                 {cards.year && (
                   <div className="mt-4" data-cards-year>
@@ -868,11 +905,6 @@ export function Premium({
                     <p className="mt-1.5 text-cap text-sub">카드 6장과 웹툰도 함께 열려요</p>
                   </div>
                 )}
-                {/* 두 번째 길 — 궁합·재회를 사면 카드도 함께 열린다 (lib/entitlements.ts의 cards) */}
-                <button type="button" className="link tap mt-4 text-label" onClick={() => window.dispatchEvent(new CustomEvent('mg-open-concern', { detail: 'match' }))} data-cards-to-match>
-                  카드 대신 궁합부터 볼래요 (궁합을 사면 카드도 함께 열려요)
-                </button>
-                <KeepLater />
               </>
             ) : (
               <p className="mt-2 text-label text-sub">결제는 준비 중이에요. 조금만 기다려 주세요.</p>
@@ -882,6 +914,16 @@ export function Premium({
                 <Redeem onPromo={promoDone} onRedeem={redeem} onDone={restored} />
               </div>
             )}
+          </div>
+        )}
+        {/* 상자 밖의 조용한 두 길 — 고민 리포트나 궁합을 사면 카드도 함께 열린다 (lib/entitlements.ts의 cards) · 나중에 이어 보기 */}
+        {pay && !asking && (
+          <div className="mt-4 space-y-1 text-center">
+            <p className="text-cap text-sub">고민 리포트나 궁합을 사도 카드가 함께 열려요.</p>
+            <button type="button" className="link tap text-label" onClick={() => window.dispatchEvent(new CustomEvent('mg-open-concern', { detail: 'match' }))} data-cards-to-match>
+              궁합부터 볼래요
+            </button>
+            <KeepLater />
           </div>
         )}
         <Veil rows={5} className="mt-6" />
@@ -915,16 +957,14 @@ export function Premium({
           {pay ? (
             asking ? (
               <div data-pay-ask>
-                {step === 'history' ? (
-                  <History onNew={() => setStep('confirm')} onRestore={() => setStep(redeem ? 'redeem' : 'confirm')} onNo={back} />
-                ) : step === 'redeem' && redeem ? (
+                {step === 'redeem' && redeem ? (
                   <Redeem
                     open
                     onRedeem={redeem}
                     onCoupon={onCoupon}
                     onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
                     onDone={restored}
-                    onBack={() => setStep(fresh ? 'history' : 'confirm')}
+                    onBack={() => setStep('confirm')}
                   />
                 ) : (
                   <Confirm
@@ -933,7 +973,8 @@ export function Premium({
                     busy={busy}
                     onNo={back}
                     onYes={payNow}
-                    onRestore={!fresh && redeem ? () => setStep('redeem') : undefined}
+                    fresh={fresh}
+                    onRestore={redeem ? () => setStep('redeem') : undefined}
                   />
                 )}
               </div>
@@ -965,6 +1006,11 @@ export function Premium({
                     {o.note && <p className="mt-1.5 text-center text-cap text-sub">{o.note}</p>}
                   </div>
                 ))}
+                {offers!.some((o) => o.kind === 'all') && offers!.some((o) => o.kind === 'one') && (
+                  <p className="text-center text-cap text-ink-2" data-bundle-first>
+                    하나를 먼저 사면 전체 묶음은 살 수 없고, 나머지는 하나씩 사야 해요.
+                  </p>
+                )}
                 <p className="text-center text-cap leading-relaxed text-sub" data-pay-facts>
                   결제하면 이 자리에서 바로 열려요 · 결제일부터 1년 동안 다시 볼 수 있어요 · 연 뒤에는 단순 변심으로 환불되지 않아요
                 </p>
