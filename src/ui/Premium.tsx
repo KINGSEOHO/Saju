@@ -567,7 +567,14 @@ function Redeem({
         }
         const r = await onRedeem(code);
         setBusy(false);
-        if (!r.ok) return setMsg('코드를 찾지 못했어요. MG-로 시작하는 8자리를 다시 확인해 주세요.');
+        if (!r.ok)
+          return setMsg(
+            r.reason === 'promo'
+              ? '두 코드 모두 할인 코드로 산 기록이 있어 합칠 수 없어요. 고객센터로 알려 주세요.'
+              : r.reason === 'busy'
+                ? '지금은 확인이 어려워요. 잠시 뒤 다시 해 주세요.'
+                : '코드를 찾지 못했어요. MG-로 시작하는 8자리를 다시 확인해 주세요.',
+          );
         setOpen(false);
         setCode('');
         setMsg('');

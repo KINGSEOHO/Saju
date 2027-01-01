@@ -166,7 +166,7 @@ export const payApi: AccountApi = {
   async redeem(target): Promise<RedeemResult> {
     const r = await call('redeem', { code: readCode(), target });
     if (r.ok && typeof r.code === 'string') writeCode(r.code);
-    return { ok: !!r.ok, merged: Number(r.merged ?? 0), ...(typeof r.code === 'string' ? { code: r.code } : {}), ...(r.refund ? { refund: Number(r.refund) } : {}) };
+    return { ok: !!r.ok, merged: Number(r.merged ?? 0), ...(typeof r.code === 'string' ? { code: r.code } : {}), ...(r.refund ? { refund: Number(r.refund) } : {}), ...(!r.ok && typeof r.reason === 'string' ? { reason: r.reason } : {}) };
   },
 };
 

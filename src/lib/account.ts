@@ -30,6 +30,8 @@ export interface Account {
 }
 
 export interface RedeemResult {
+  /** 못 합친 까닭 — promo: 두 코드 모두 할인 결제가 있음 · busy: 잠시 뒤 다시 */
+  reason?: string;
   ok: boolean;
   /** 이 기기에서 따로 산 것을 합친 건수 */
   merged: number;
