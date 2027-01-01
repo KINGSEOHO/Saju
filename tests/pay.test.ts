@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PRICES, PROMO, promoPrice } from '../src/config/plans.ts';
-import { shortTarget, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
+import { entOf, isOpen, shortTarget, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
 import {
   claimGift,
   cleanPurchase,
@@ -30,7 +30,7 @@ function memStore() {
   const rows = new Map<string, StoredPurchase[]>();
   const orders = new Map<string, Order>();
   const coupons = new Map<string, { expires: number; used: boolean }>();
-  const gifts: { code: string; pid?: string; to?: string; voided?: boolean }[] = [];
+  const gifts: { code: string; pid?: string; to?: string; voided?: boolean; used?: boolean }[] = [];
   const store: Store = {
     async createAccount(code) {
       if (accounts.has(code)) return false;
@@ -55,12 +55,14 @@ function memStore() {
     },
     moveGifts: async (from, to) => gifts.filter((g) => g.to === from).forEach((g) => (g.to = to)),
     voidGift: async (pid) => gifts.filter((g) => g.pid === pid).forEach((g) => (g.voided = true)),
-    async addRefund(code, pid, amount) {
-      rows.set(
-        code,
-        (rows.get(code) ?? []).map((p) => (p.paymentId === pid ? { ...p, refunded: (p.refunded ?? 0) + amount } : p)),
-      );
+    async raiseRefund(pid, total) {
+      for (const [code, list] of rows)
+        rows.set(
+          code,
+          list.map((p) => (p.paymentId === pid && (p.refunded ?? 0) < total ? { ...p, refunded: total } : p)),
+        );
     },
+    giftUsed: async (pid) => gifts.some((g) => g.pid === pid && !!g.used),
     saveOrder: async (o) => void orders.set(o.paymentId, { ...o }),
     getOrder: async (id) => (orders.has(id) ? { ...orders.get(id)! } : null),
     async claimOrder(id) {
@@ -102,7 +104,14 @@ function fakeGateway() {
   const approvals: { id: string; token: string; amount: number }[] = [];
   const gw: Gateway = {
     getPayment: async (id) => paid.get(id) ?? null,
-    cancel: async (id, amount) => void cancels.push({ id, amount }),
+    // 포트원처럼: 취소하면 그 결제의 상태와 취소 합계가 바뀐다 (다 취소되면 CANCELLED)
+    async cancel(id, amount) {
+      cancels.push({ id, amount });
+      const p = paid.get(id);
+      if (!p) return;
+      const cancelled = Math.min(p.total, (p.cancelled ?? 0) + (amount ?? p.total));
+      paid.set(id, { ...p, cancelled, status: cancelled >= p.total ? 'CANCELLED' : 'PARTIAL_CANCELLED' });
+    },
     async approve(id, token, amount) {
       approvals.push({ id, token, amount });
       if (paid.get(id)?.status === 'READY') paid.set(id, { status: 'PAID', total: amount, currency: 'KRW' });
@@ -643,5 +652,292 @@ describe('할인 코드(MG50) — 모든 상품 반값, 구매 코드 하나에 
     const code = await newAccount(store);
     await buy(store, g, code, half(one('career')));
     expect(await prepare(store, { code, purchase: cards(), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+  });
+});
+
+/** 시각을 정해 사기 (산 순서가 중요한 장면용) */
+async function buyAt(store: Store, g: ReturnType<typeof fakeGateway>, code: string, p: Purchase, now: number, season: SeasonKey = Y27) {
+  const prep = await prepare(store, { code, purchase: p, season }, now);
+  expect(prep.ok).toBe(true);
+  g.paid.set(prep.paymentId as string, { status: 'PAID', total: p.amount, currency: 'KRW' });
+  return { ...(await confirm(store, g.gw, prep.paymentId, now)), paymentId: prep.paymentId as string };
+}
+
+describe('환불 — 포트원에서 취소한 결제는 리포트를 닫는다 (늘 포트원에 다시 묻는다)', () => {
+  const cards = (): Purchase => ({ kind: 'cards', item: 'cards', target: S, amount: PRICES.cards, at: 0 });
+
+  it('전액 취소된 결제는 전액 환불로 적히고, 그 리포트와 함께 열렸던 카드도 닫힌다', async () => {
+    const { store, orders } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const r = await buyAt(store, g, code, one('career'), NOW);
+    // 산 동안에는 이미 열린 것 — 고민도, 함께 열린 카드도 다시 팔지 않는다
+    expect(await prepare(store, { code, purchase: one('career'), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    expect(await prepare(store, { code, purchase: cards(), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    // 운영자가 포트원 콘솔에서 환불 → 웹훅이 와서 다시 확인한다
+    g.paid.set(r.paymentId, { status: 'CANCELLED', total: 3900, currency: 'KRW', cancelled: 3900 });
+    expect(await confirm(store, g.gw, r.paymentId, NOW)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(orders.get(r.paymentId)?.status).toBe('cancelled');
+    const list = (await listPurchases(store, code)).purchases as Purchase[];
+    expect(list).toMatchObject([{ item: 'career', amount: 3900, refunded: 3900 }]);
+    const e = entOf(list, S, Y27);
+    expect(isOpen(e, 'career')).toBe(false);
+    expect(e.cards).toBe(false);
+    // 서버도 더는 산 것으로 보지 않는다 — 다시 살 수 있다
+    expect(await prepare(store, { code, purchase: one('career'), season: Y27 }, NOW)).toMatchObject({ ok: true });
+    expect(await prepare(store, { code, purchase: cards(), season: Y27 }, NOW)).toMatchObject({ ok: true });
+  });
+
+  it('여러 번 확인해도 결과가 같다 (웹훅 다시 보내기)', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const r = await buyAt(store, g, code, one('career'), NOW);
+    g.paid.set(r.paymentId, { status: 'CANCELLED', total: 3900, currency: 'KRW' });
+    for (let i = 0; i < 3; i++) expect(await confirm(store, g.gw, r.paymentId, NOW)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(rows.get(code)).toMatchObject([{ refunded: 3900 }]);
+    expect(rows.get(code)).toHaveLength(1);
+  });
+
+  it('포트원이 여전히 결제됨이라고 하거나 답하지 않으면 닫지 않는다 (웹훅 내용만으로는 닫히지 않는다)', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const r = await buyAt(store, g, code, one('career'), NOW);
+    // 누가 '취소됐다'는 웹훅을 지어 보내도 서버는 결제 번호만 받아 포트원에 묻는다 — 포트원은 결제됨
+    expect(await confirm(store, g.gw, r.paymentId, NOW)).toMatchObject({ ok: true, code });
+    // 포트원이 오류로 답할 때 · 아예 답이 없을 때
+    g.paid.set(r.paymentId, { status: 'HTTP_500', total: -1, currency: '' });
+    expect(await confirm(store, g.gw, r.paymentId, NOW)).toMatchObject({ ok: true, code });
+    g.gw.getPayment = async () => {
+      throw new Error('network');
+    };
+    expect(await confirm(store, g.gw, r.paymentId, NOW)).toMatchObject({ ok: true, code });
+    expect(rows.get(code)?.[0].refunded).toBeUndefined();
+    expect(await prepare(store, { code, purchase: one('career'), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+  });
+
+  it('일부 취소는 취소된 합계만 적고 리포트는 열어 둔다 (다시 확인해도 더해지지 않는다)', async () => {
+    const { store, rows, orders } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const r = await buyAt(store, g, code, one('year', PRICES.year), NOW);
+    g.paid.set(r.paymentId, { status: 'PARTIAL_CANCELLED', total: 6900, currency: 'KRW', cancelled: 3000 });
+    for (let i = 0; i < 2; i++) expect(await confirm(store, g.gw, r.paymentId, NOW)).toMatchObject({ ok: true, code });
+    expect(rows.get(code)).toMatchObject([{ refunded: 3000 }]);
+    expect(orders.get(r.paymentId)?.status).toBe('paid');
+    expect(isOpen(entOf(rows.get(code) ?? [], S, Y27), 'year')).toBe(true);
+    // 나머지도 취소되면 그때 닫힌다
+    g.paid.set(r.paymentId, { status: 'PARTIAL_CANCELLED', total: 6900, currency: 'KRW', cancelled: 6900 });
+    expect(await confirm(store, g.gw, r.paymentId, NOW)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(isOpen(entOf(rows.get(code) ?? [], S, Y27), 'year')).toBe(false);
+  });
+
+  it('합치며 우리가 돌려준 몫은 그 취소의 웹훅이 와도 두 번 세지 않는다', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    const Y26: SeasonKey = { year: 2026, title: '올해 운세' };
+    await buyAt(store, g, a, { ...allOf(), year: 2026 }, NOW, Y26);
+    // 다른 기기에서 다음 시즌 묶음을 모르고 샀다 → 합치면 그해 신년운세 값만 남기고 돌려준다
+    const second = await buyAt(store, g, b, allOf(), NOW + 1000);
+    const back = PRICES.all - PRICES.year;
+    expect(await redeem(store, g.gw, { code: b, target: a })).toMatchObject({ ok: true, merged: 1, refund: back });
+    expect(g.paid.get(second.paymentId)).toMatchObject({ status: 'PARTIAL_CANCELLED', cancelled: back });
+    // 포트원이 그 부분 취소를 웹훅으로 알려 온다
+    for (let i = 0; i < 2; i++) expect(await confirm(store, g.gw, second.paymentId, NOW + 2000)).toMatchObject({ ok: true, code: a });
+    expect(rows.get(a)?.find((p) => p.paymentId === second.paymentId)?.refunded).toBe(back);
+    expect(g.cancels).toHaveLength(1);
+  });
+
+  it('전액 취소된 결제로 받은 이벤트 코드는 (안 썼으면) 끝난다', async () => {
+    const { store, gifts } = memStore();
+    gifts.push({ code: 'FREE-AAAA-AAAA' });
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const r = await buyAt(store, g, code, one('career'), NOW);
+    await claimGift(store, { code });
+    g.paid.set(r.paymentId, { status: 'CANCELLED', total: 3900, currency: 'KRW' });
+    await confirm(store, g.gw, r.paymentId, NOW);
+    expect(gifts[0].voided).toBe(true);
+    // 환불한 결제로는 이벤트 코드를 또 받지 못한다
+    expect(await claimGift(store, { code })).toEqual({ ok: false, reason: 'nopay' });
+  });
+});
+
+describe('결제 이벤트 코드 돌려받기 막기 — 사고, 코드를 받아 쓰고, 합쳐서 돌려받기', () => {
+  it('받은 코드를 이미 썼으면 그 결제는 코드 값(3,900원)만큼 돌려주지 않는다', async () => {
+    const { store, gifts, rows } = memStore();
+    gifts.push({ code: 'FREE-AAAA-AAAA' }, { code: 'FREE-BBBB-BBBB' });
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    await buyAt(store, g, a, one('career'), NOW);
+    // 되풀이: 새 코드로 같은 것을 사고 → 이벤트 코드를 받아 (친구에게 주거나 다른 사주에) 쓰고 → 합쳐서 돌려받는다
+    for (let i = 0; i < 2; i++) {
+      const b = await newAccount(store);
+      await buyAt(store, g, b, one('career'), NOW + 1000 * (i + 1));
+      expect(await claimGift(store, { code: b })).toMatchObject({ ok: true });
+      gifts[i].used = true;
+      expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: true, merged: 1, code: a });
+    }
+    // 돌려준 돈이 없다 — 3,900원을 내고 3,900원짜리 코드를 쓴 셈이라 남는 것이 없다
+    expect(g.cancels).toEqual([]);
+    expect((rows.get(a) ?? []).every((p) => !p.refunded)).toBe(true);
+  });
+
+  it('값이 더 큰 결제(신년운세 6,900원)는 코드 값을 뺀 만큼만 돌려준다', async () => {
+    const { store, gifts, rows } = memStore();
+    gifts.push({ code: 'FREE-AAAA-AAAA' });
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buyAt(store, g, a, one('year', PRICES.year), NOW);
+    const second = await buyAt(store, g, b, one('year', PRICES.year), NOW + 1000);
+    await claimGift(store, { code: b });
+    gifts[0].used = true;
+    expect(await redeem(store, g.gw, { code: b, target: a })).toMatchObject({ ok: true, refund: PRICES.year - PRICES.concern });
+    expect(g.cancels).toEqual([{ id: second.paymentId, amount: 3000 }]);
+    expect(rows.get(a)?.find((p) => p.paymentId === second.paymentId)?.refunded).toBe(3000);
+  });
+
+  it('코드를 썼는지 확인하지 못하면 돌려주지 않고 남겨 둔다 (손으로 확인)', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buyAt(store, g, a, one('career'), NOW);
+    await buyAt(store, g, b, one('career'), NOW + 1000);
+    store.giftUsed = async () => {
+      throw new Error('db 500');
+    };
+    expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: true, merged: 1, code: a });
+    expect(g.cancels).toEqual([]);
+  });
+});
+
+describe('구매 코드 합치기 — 같은 것을 두 번 산 것만 돌려준다 (정해진 값으로 하나씩 파는 규칙)', () => {
+  it('하나씩 다 사서 묶음 가격을 넘겨도 돌려주지 않는다 (한 계정에서 그렇게 사도 돌려주지 않으므로)', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buyAt(store, g, a, one('career'), NOW);
+    await buyAt(store, g, a, one('love'), NOW + 1);
+    await buyAt(store, g, b, one('money'), NOW + 2);
+    await buyAt(store, g, b, one('exam'), NOW + 3);
+    await buyAt(store, g, b, one('year', PRICES.year), NOW + 4);
+    expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: true, merged: 3, code: a });
+    expect(g.cancels).toEqual([]);
+  });
+
+  it('하나씩 산 뒤 다른 기기에서 묶음을 샀으면 하나씩 산 결제를 돌려준다 (묶음은 정가 그대로)', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    const first = await buyAt(store, g, a, one('career'), NOW);
+    await buyAt(store, g, b, allOf(), NOW + 1000);
+    expect(await redeem(store, g.gw, { code: b, target: a })).toMatchObject({ ok: true, merged: 1, refund: 3900 });
+    expect(g.cancels).toEqual([{ id: first.paymentId, amount: 3900 }]);
+    // 돌려준 결제는 닫혀도 묶음이 그 고민을 열어 둔다
+    const e = entOf((await listPurchases(store, a)).purchases as Purchase[], S, Y27);
+    expect(isOpen(e, 'career')).toBe(true);
+  });
+
+  it('할인 코드로 산 결제가 두 코드에 하나씩 있으면 합치지 않는다 (아무것도 옮기거나 돌려주지 않는다)', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    const promo = (item: Purchase['item']): Purchase => ({ ...one(item, promoPrice(PRICES.concern)), promo: PROMO.code });
+    await buy(store, g, a, promo('career'));
+    await buy(store, g, b, promo('love'));
+    expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: false, merged: 0, reason: 'promo' });
+    expect(rows.get(a)).toHaveLength(1);
+    expect(rows.get(b)).toHaveLength(1);
+    expect((await listPurchases(store, b)).code).toBe(b);
+    expect(g.cancels).toEqual([]);
+    // 한쪽에만 할인 결제가 있으면 그대로 합친다
+    const c = await newAccount(store);
+    await buy(store, g, c, one('money'));
+    expect(await redeem(store, g.gw, { code: c, target: a })).toEqual({ ok: true, merged: 1, code: a });
+  });
+
+  it('기록을 옮기지 못하면 합치기를 물린다 (코드만 바뀌고 기록이 예전 코드에 남지 않게)', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const a = await newAccount(store);
+    const b = await newAccount(store);
+    await buy(store, g, a, one('career'));
+    await buy(store, g, b, one('love'));
+    const move = store.movePurchases;
+    store.movePurchases = async () => {
+      throw new Error('db 409');
+    };
+    expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: false, merged: 0, reason: 'busy' });
+    expect((await listPurchases(store, b)).code).toBe(b);
+    expect(rows.get(b)).toHaveLength(1);
+    store.movePurchases = move;
+    expect(await redeem(store, g.gw, { code: b, target: a })).toEqual({ ok: true, merged: 1, code: a });
+  });
+
+  it('할인 결제를 기록하려는 사이 같은 코드에 다른 할인 결제가 먼저 남았으면 나중 결제는 돌려준다', async () => {
+    const { store, rows } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const promo = (item: Purchase['item']): Purchase => ({ ...one(item, promoPrice(PRICES.concern)), promo: PROMO.code });
+    const prep = await prepare(store, { code, purchase: promo('career'), season: Y27 }, NOW);
+    g.paid.set(prep.paymentId as string, { status: 'PAID', total: promoPrice(PRICES.concern), currency: 'KRW' });
+    // 표의 규칙(할인 결제는 코드마다 한 건)에 걸린 것을 흉내 낸다: 먼저 남은 다른 할인 결제가 있고, 이번 기록은 실패한다
+    const add = store.addPurchase;
+    store.addPurchase = async (c, p) => {
+      store.addPurchase = add;
+      await add(c, { ...promo('love'), at: NOW, paymentId: 'mg-other' });
+      void p;
+      throw new Error('db 409');
+    };
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toEqual({ ok: false, reason: 'price' });
+    expect(g.cancels).toEqual([{ id: prep.paymentId, amount: null }]);
+    expect(rows.get(code)).toHaveLength(1);
+  });
+});
+
+describe('결제 확인 답 — 결제사가 알려 준 글은 손님 화면으로 보내지 않는다', () => {
+  it('결제가 안 됐을 때 짧은 상태만 돌려준다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const prep = await prepare(store, { code, purchase: one('career'), season: Y27 }, NOW);
+    g.paid.set(prep.paymentId as string, { status: 'FAILED', total: 3900, currency: 'KRW', why: 'PG1234 카드사 응답 글 internal detail' });
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toEqual({ ok: false, reason: 'not_paid', status: 'FAILED' });
+    g.paid.set(prep.paymentId as string, { status: 'HTTP_401', total: -1, currency: '', why: '{"type":"UNAUTHORIZED","message":"…"}' });
+    expect(await confirm(store, g.gw, prep.paymentId, NOW)).toEqual({ ok: false, reason: 'not_paid', status: 'HTTP_401' });
+  });
+
+  it('승인에 실패해도 포트원의 답을 그대로 돌려주지 않는다', async () => {
+    const { store } = memStore();
+    const g = fakeGateway();
+    const code = await newAccount(store);
+    const prep = await prepare(store, { code, purchase: one('career'), season: Y27 }, NOW);
+    g.paid.set(prep.paymentId as string, { status: 'READY', total: 0, currency: 'KRW' });
+    g.gw.approve = async () => {
+      throw new Error('approve 400 {"message":"secret detail"}');
+    };
+    expect(await confirm(store, g.gw, prep.paymentId, NOW, 'tok')).toEqual({ ok: false, reason: 'not_paid', status: 'APPROVE_FAILED' });
+  });
+});
+
+describe('무료 코드 — 횟수 제한이 돌지 않을 때는 있는 코드인지 알려 주지 않는다', () => {
+  it('이미 쓴 코드·기간 지난 코드도 없는 코드와 같은 답', async () => {
+    const m = memStore();
+    const code = await newAccount(m.store);
+    m.coupons.set(await couponHash('FREE-AB2C-3DEF'), { expires: Date.UTC(2026, 11, 31), used: true });
+    m.coupons.set(await couponHash('FREE-AB2C-3DEG'), { expires: NOW - 1, used: false });
+    const ask = (coupon: string, detail: boolean) => useCoupon(m.store, { code, coupon, item: 'career', target: S }, NOW, detail);
+    // 횟수 제한이 걸린 요청에는 지금처럼 까닭을 알려 준다
+    expect(await ask('FREE-AB2C-3DEF', true)).toEqual({ ok: false, reason: 'coupon_used' });
+    expect(await ask('FREE-AB2C-3DEG', true)).toEqual({ ok: false, reason: 'coupon_expired' });
+    for (const c of ['FREE-AB2C-3DEF', 'FREE-AB2C-3DEG', 'FREE-ZZZZ-ZZZZ']) expect(await ask(c, false)).toEqual({ ok: false, reason: 'coupon' });
   });
 });

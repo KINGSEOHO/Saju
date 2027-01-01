@@ -6,6 +6,9 @@ name: Deploy payment function
 #   Variables: SUPABASE_PROJECT_REF (Supabase 프로젝트 주소의 앞부분), KAKAO_REST_KEY (카카오 로그인을 쓸 때)
 #   카카오 로그인을 쓸 때 Secrets: LOGIN_SECRET (아무도 모르는 긴 무작위 글자 — 한 번 정하면 바꾸지 않는다. 바꾸면 이어 둔 계정과 저장한 사주를 못 읽는다), KAKAO_CLIENT_SECRET (카카오 콘솔에서 켰을 때만)
 # 시크릿 값은 채팅·코드·문서에 넣지 않는다. 여기서 Supabase 함수 비밀값으로만 옮긴다.
+# SUPABASE_ACCESS_TOKEN은 Supabase CLI를 부르는 단계에만 준다 (npm 설치·시험 단계의 스크립트가 읽지 못하게).
+# Supabase CLI는 버전을 못 박아 쓴다 (SUPABASE_CLI) — 올릴 때는 이 값만 고친다.
+# 실제 함수는 사이트 주소(https://mgsaju.io.kr)에서 온 요청만 받는다. 개발 서버(localhost:5173)로 시험할 때는 docs/SETUP-PAYMENT.md의 '개발 서버에서 시험하기'를 따른다.
 on:
   workflow_dispatch:
 
@@ -16,29 +19,34 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_CLI: supabase@2.122.1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npx vitest run tests/pay.test.ts tests/login.test.ts
+      # 설치 스크립트는 돌리지 않는다 (시험·묶기에는 필요 없다)
+      - run: npm ci --ignore-scripts
+      - run: npx vitest run tests/pay.test.ts tests/login.test.ts tests/rate.test.ts tests/harden.test.ts
       - run: node scripts/build-pay.mjs
       - name: 함수 비밀값 넣기
-        run: npx --yes supabase@2 secrets set --project-ref "$PROJECT_REF" PORTONE_API_SECRET="$PORTONE_API_SECRET" ALLOWED_ORIGINS="https://mgsaju.io.kr,http://localhost:5173"
+        run: npx --yes "$SUPABASE_CLI" secrets set --project-ref "$PROJECT_REF" PORTONE_API_SECRET="$PORTONE_API_SECRET" ALLOWED_ORIGINS="https://mgsaju.io.kr"
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PORTONE_API_SECRET: ${{ secrets.PORTONE_API_SECRET }}
       - name: 카카오 로그인 비밀값 넣기 (값이 있을 때만)
         if: ${{ vars.KAKAO_REST_KEY != '' }}
         run: |
           test -n "$LOGIN_SECRET" || { echo "LOGIN_SECRET이 없어요"; exit 1; }
-          npx --yes supabase@2 secrets set --project-ref "$PROJECT_REF" LOGIN_SECRET="$LOGIN_SECRET" KAKAO_REST_KEY="$KAKAO_REST_KEY" KAKAO_CLIENT_SECRET="$KAKAO_CLIENT_SECRET"
+          npx --yes "$SUPABASE_CLI" secrets set --project-ref "$PROJECT_REF" LOGIN_SECRET="$LOGIN_SECRET" KAKAO_REST_KEY="$KAKAO_REST_KEY" KAKAO_CLIENT_SECRET="$KAKAO_CLIENT_SECRET"
         env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           LOGIN_SECRET: ${{ secrets.LOGIN_SECRET }}
           KAKAO_REST_KEY: ${{ vars.KAKAO_REST_KEY }}
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
       - name: 함수 올리기
-        run: npx --yes supabase@2 functions deploy pay --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: npx --yes "$SUPABASE_CLI" functions deploy pay --project-ref "$PROJECT_REF" --no-verify-jwt
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

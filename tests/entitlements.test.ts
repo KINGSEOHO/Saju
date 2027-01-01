@@ -259,24 +259,31 @@ describe('중복 결제 막기', () => {
     r = buy(r.list, 'money', 'all');
     const p = purchaseOf(partnerOffers(entOf(r.list, S, Y27), 'p1')[0], S, null, 'p1');
     const next = buy([...r.list, p], 'year', 'one', Y28);
-    expect(overpaid(next.list)).toEqual([0, 0, 0, 0, 0]);
+    // 실제 기록은 산 시각이 서로 다르다 (시험에서는 같은 밀리초에 만들어져서 산 순서대로 시각을 매긴다)
+    expect(
+      overpaid(
+        next.list.map((p, i) => ({ ...p, at: i })),
+        undefined,
+        ON,
+      ),
+    ).toEqual([0, 0, 0, 0, 0]);
   });
 
-  it('두 기기에서 따로 산 기록을 합치면 겹쳐 낸 만큼만 돌려준다', () => {
+  it('두 기기에서 따로 산 기록을 합치면 겹쳐 낸 만큼만 돌려준다 (차액 결제를 켠 규칙)', () => {
     const at = (n: number, p: Purchase): Purchase => ({ ...p, at: n });
     const one = (item: Purchase['item'], amount: number, year = 2027): Purchase => ({ kind: 'one', item, target: S, amount, at: 0, year });
     const all = (amount: number, year = 2027): Purchase => ({ kind: 'all', item: 'career', target: S, amount, at: 0, year });
     // A에서 고민 둘(7,800원) 뒤 B에서 모르고 전부 열기 9,900원 → 그때 낼 값은 2,100원이라 7,800원 환불
-    expect(overpaid([at(1, one('career', 3900)), at(2, one('love', 3900)), at(3, all(9900))])).toEqual([0, 0, 7800]);
+    expect(overpaid([at(1, one('career', 3900)), at(2, one('love', 3900)), at(3, all(9900))], undefined, ON)).toEqual([0, 0, 7800]);
     // A에서 전부 열기 뒤 B에서 같은 고민 1,900원 → 전부 환불
-    expect(overpaid([at(1, all(9900)), at(2, one('career', 1900))])).toEqual([0, 1900]);
+    expect(overpaid([at(1, all(9900)), at(2, one('career', 1900))], undefined, ON)).toEqual([0, 1900]);
     // 지난 시즌에 전부 연 사람이 다음 시즌에 모르고 전부 열기 → 그해 신년운세 값(6,900원)만 남기고 환불
-    expect(overpaid([at(1, all(9900, 2027)), at(2, all(9900, 2028))])).toEqual([0, 3000]);
+    expect(overpaid([at(1, all(9900, 2027)), at(2, all(9900, 2028))], undefined, ON)).toEqual([0, 3000]);
     // 같은 상대 궁합을 두 번
     const pair = (n: number): Purchase => ({ kind: 'partner', item: 'match', target: `${S}>p1`, amount: 4900, at: n });
-    expect(overpaid([pair(1), pair(2)])).toEqual([0, 4900]);
+    expect(overpaid([pair(1), pair(2)], undefined, ON)).toEqual([0, 4900]);
     // 합친 기록의 순서와 상관없이 먼저 산 쪽을 남긴다
-    expect(overpaid([at(2, one('career', 1900)), at(1, all(9900))])).toEqual([1900, 0]);
+    expect(overpaid([at(2, one('career', 1900)), at(1, all(9900))], undefined, ON)).toEqual([1900, 0]);
   });
 
   it('돌려준 몫은 다시 세지 않고, 이용권 계산에서도 뺀다', () => {

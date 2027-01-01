@@ -128,7 +128,8 @@ export async function login(d: LoginDeps, body: { kakaoCode?: unknown; redirectU
   // 이 기기에서 따로 산 것이 있으면 카카오에 이어 둔 코드로 합친다 (빈 계정은 합칠 것이 없어 그냥 바꾼다)
   if (mine && mine !== code && (await d.store.purchases(mine)).length) {
     const r = await redeem(d.store, d.gw, { code: mine, target: code }, now);
-    if (!r.ok) return { ok: false, reason: 'busy' };
+    // promo: 두 코드 모두 할인 코드로 산 결제가 있어 합치지 못한다 — 합치지 않은 채 로그인시키면 이 기기의 기록이 화면에서 사라지므로 로그인도 하지 않는다
+    if (!r.ok) return { ok: false, reason: r.reason === 'promo' ? 'promo' : 'busy' };
     if (typeof r.code === 'string') code = r.code;
     merged = Number(r.merged ?? 0);
     refund = Number(r.refund ?? 0);

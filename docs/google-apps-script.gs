@@ -7,6 +7,8 @@
  * 3) 배포 > 새 배포 > 웹 앱 (실행: 나, 액세스: 모든 사용자) → 웹 앱 URL 을 사이트 설정에 입력
  *
  * 개인정보: 이름·생년월일·출생 시각은 사이트에서 보내지 않으며, 여기서도 허용된 항목만 저장한다.
+ *
+ * 이 파일을 고치면 Apps Script에 다시 붙여 넣고 '배포 > 배포 관리 > 수정 > 새 버전'으로 다시 배포해야 반영된다 (주소는 그대로).
  */
 
 var META = [
@@ -130,13 +132,39 @@ function metaCells(m, kind) {
   });
 }
 
+// 보낼 수 있는 양 (2027-01) — 누구나 쓸 수 있는 주소라 마구 보내 시트를 채우지 못하게 한다
+// 글자 수: 후기·의견 본문이 2,000자까지라 4,096자면 넉넉하다. 넘으면 저장하지 않는다(다시 보내도 같으니 사이트도 다시 보내지 않는다).
+var MAX_BODY = 4096;
+// 1분 동안: 한 기기(세션) 40건, 모두 합쳐 300건. 넘으면 'busy'로 답하고, 사이트는 그 기록을 기기에 두었다가 나중에 다시 보낸다.
+var PER_SESSION_MIN = 40;
+var PER_ALL_MIN = 300;
+
+/** 이번 1분의 횟수를 하나 올리고 올린 뒤의 값을 돌려준다 (스크립트 잠금 안에서 부른다). 캐시가 고장 나면 0 — 막지 않는다 */
+function bump(cache, key) {
+  try {
+    var n = (parseInt(cache.get(key), 10) || 0) + 1;
+    cache.put(key, String(n), 120);
+    return n;
+  } catch (err) {
+    return 0;
+  }
+}
+
 function doPost(e) {
+  // 너무 큰 요청은 읽지도 않고 돌려보낸다 ('invalid…'로 답하면 사이트가 다시 보내지 않는다)
+  var raw = e && e.postData && typeof e.postData.contents === 'string' ? e.postData.contents : '';
+  if (!raw || raw.length > MAX_BODY) return json({ error: 'invalid size' });
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    var b = JSON.parse(e.postData.contents);
+    var b = JSON.parse(raw);
     var now = new Date();
     var sid = typeof b.sessionId === 'string' ? safe(b.sessionId, 64) : 'anon';
+    // 횟수 제한 — 전체를 먼저, 그다음 이 기기. 세션 번호는 보내는 쪽이 정하는 값이라 전체 한도가 마지막 울타리다
+    var cache = CacheService.getScriptCache();
+    var minute = Math.floor(now.getTime() / 60000);
+    if (bump(cache, 'rl:all:' + minute) > PER_ALL_MIN) return json({ error: 'busy' });
+    if (bump(cache, 'rl:s:' + minute + ':' + sid) > PER_SESSION_MIN) return json({ error: 'busy' });
     var row;
     if (b.kind === 'feedback') {
       var rating = int15(b.rating);
