@@ -57,7 +57,8 @@ const WEB_PRICES = {
 export const PRICES = import.meta.env.VITE_TOSS === '1' ? TOSS_PRICES : WEB_PRICES;
 
 /**
- * 할인 코드 — 누구나 같은 글자를 넣는 공개 코드. 모든 상품이 반값이고, 구매 코드 하나에 결제 한 건만 할인된다.
+ * 할인 코드 — 누구나 같은 글자를 넣는 공개 코드. 전체 묶음(PRICES.all)만 반값이고, 구매 코드 하나에 결제 한 건만 할인된다.
+ * 카드·고민 하나·신년운세·궁합·재회는 정가 그대로다 (2027-01 사용자 결정 — 그전에는 모든 상품 반값이었다).
  * 2027년 1월 31일(한국 시각)까지. 토스 안 미니앱에서는 쓰지 않는다. 값은 서버가 다시 계산한다 (lib/entitlements.ts checkPurchase).
  */
 export const PROMO = { code: 'MG50', name: '50% 할인 코드', until: Date.UTC(2027, 0, 31, 15), untilLabel: '2027년 1월 31일' };

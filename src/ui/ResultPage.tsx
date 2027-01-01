@@ -3,9 +3,10 @@ import { TOSS } from '../config/toss.ts';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { takeGoMatch } from '../lib/goMatch.ts';
 import { TodayCard } from './Today.tsx';
-import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, TRIM_FREE } from '../config/plans.ts';
+import { BETA_FREE, CARDS_FROM_LABEL, CARDS_LOCK, PAYWALL_DEMO, PRICES, PROMO, promoLive, promoPrice, TRIM_FREE } from '../config/plans.ts';
 import { useAccount } from '../lib/account.ts';
-import { entOf, isOpen, sajuKey } from '../lib/entitlements.ts';
+import { entOf, isOpen, promoUsed, sajuKey } from '../lib/entitlements.ts';
+import { readPromo } from '../lib/promo.ts';
 import { EventGate } from './PurchaseCode.tsx';
 import { analyze, BRANCHES, pillarHanja, STEMS, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { groupOf } from '../engine/tenGods.ts';
@@ -332,17 +333,26 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 const priceOf = (id: ConcernId) => (id === 'match' ? `${won(PRICES.partner)}/1명` : won(id === 'year' ? PRICES.year : PRICES.concern));
 
 /** 고민 리포트 칸 맨 위 — 전체 묶음 안내. 결제를 파는 동안에는 누르면 신년운세 칸이 펼쳐지고 '전부 구매하기' 확인 창이 바로 열린다 */
-function BundleNote({ a, onBuy }: { a: SajuAnalysis; onBuy?: () => void }) {
+function BundleNote({ a, onBuy, half }: { a: SajuAnalysis; onBuy?: () => void; half?: boolean }) {
   const year = seasonOf(a).title;
   const each = PRICES.concern * 4 + PRICES.year;
   return (
     <div className="panel mt-6" data-bundle>
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-ui font-bold text-ink">전체 묶음</p>
-        <p className="shrink-0 font-serif text-title3 font-bold text-ink tabular-nums">{won(PRICES.all)}</p>
+        <p className="shrink-0 font-serif text-title3 font-bold text-ink tabular-nums" data-bundle-price>
+          {half && <s className="mr-2 font-sans text-label font-normal text-sub">{won(PRICES.all)}</s>}
+          {won(half ? promoPrice(PRICES.all) : PRICES.all)}
+        </p>
       </div>
+      {half && (
+        <p className="mt-1 text-label text-ink" data-bundle-promo>
+          <span className="tag-pos mr-1.5">{PROMO.name}</span>
+          {PROMO.untilLabel}까지 반값이에요.
+        </p>
+      )}
       <p className="mt-1 text-label text-sub">
-        이직·진로, 연애·결혼, 돈, 시험·합격과 {year}. 하나씩 사면 {won(each)}이에요. 궁합·재회는 들어 있지 않고 상대마다 {won(PRICES.partner)}이에요.
+        이직·진로, 연애·결혼, 돈, 시험·합격과 {year}, 세부 풀이 카드와 웹툰까지 열려요. 하나씩 사면 {won(each)}이에요. 궁합·재회는 들어 있지 않고 상대마다 {won(PRICES.partner)}이에요.
       </p>
       {onBuy && (
         <Suspense fallback={null}>
@@ -743,6 +753,7 @@ export default function Result({ input }: { input: BirthInput }) {
           </p>
           <BundleNote
             a={a}
+            half={!TOSS && promoLive() && !!readPromo() && !promoUsed(acct.purchases) && ent.spent === 0 && !ent.all}
             onBuy={
               PAYWALL_DEMO || !BETA_FREE
                 ? () => {

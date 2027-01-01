@@ -845,7 +845,7 @@ export function Premium({
   };
   const promoDone = () => {
     close();
-    setDone({ title: `${PROMO.name}를 넣었어요.`, text: `아래 값이 반으로 바뀌었어요. 결제 한 건에만 쓸 수 있고, ${PROMO.untilLabel}까지예요.` });
+    setDone({ title: `${PROMO.name}를 넣었어요.`, text: `전체 묶음 값이 반으로 바뀌었어요. 하나씩 살 때와 궁합·재회는 정가예요. 결제 한 건에만 쓸 수 있고, ${PROMO.untilLabel}까지예요.` });
   };
   // 상세(또는 잠금 화면)의 제목이 화면에 들어오면 한 번 센다 — 무료로 열려 있으면 '상세까지 봄', 잠겼으면 '가격 화면 봄'
   const head = useRef<HTMLHeadingElement>(null);
@@ -976,7 +976,7 @@ export function Premium({
                 ) : (
                   <Confirm
                     o={asking}
-                    what={asking.kind === 'all' ? '전체 묶음 — 고민 리포트 4개와 신년운세' : (what ?? title)}
+                    what={asking.kind === 'all' ? '전체 묶음 — 고민 리포트 4개와 신년운세, 세부 풀이 카드와 웹툰' : (what ?? title)}
                     busy={busy}
                     onNo={back}
                     onYes={payNow}

@@ -320,15 +320,18 @@ describe('출시 규칙 (PG 심사용 고정 상품표)', () => {
   });
 });
 
-describe('할인 코드 — 선택지의 값이 반이 되고 원래 값을 함께 보여 준다', () => {
+describe('할인 코드 — 전체 묶음만 값이 반이 되고 원래 값을 함께 보여 준다', () => {
   it('버튼 글의 값도 함께 바뀌고, 구매 기록에 코드가 붙는다', async () => {
     const { withPromo, concernOffers: offers, entOf: ent, purchaseOf: toPurchase, promoUsed: used } = await import('../src/lib/entitlements.ts');
     const e = ent([], 's1', { year: 2027, title: '2027 신년운세' });
     const [a, b] = withPromo(offers(e, 'career'));
-    expect(a).toMatchObject({ cost: 1950, label: '1,950원에 이 고민 구매하기', promo: { was: 3900, code: 'MG50' } });
-    expect(b).toMatchObject({ kind: 'all', cost: 9950, label: '9,950원에 전부 구매하기', promo: { was: 19900 } });
-    const p = toPurchase(a, 's1', 'career');
-    expect(p).toMatchObject({ amount: 1950, promo: 'MG50' });
+    // 하나씩 사는 값은 정가 그대로다
+    expect(a).toMatchObject({ kind: 'one', cost: 3900, label: '3,900원에 이 고민 구매하기' });
+    expect(a.promo).toBeUndefined();
+    expect(toPurchase(a, 's1', 'career').promo).toBeUndefined();
+    expect(b).toMatchObject({ kind: 'all', cost: 9950, label: '9,950원에 전부 구매하기', promo: { was: 19900, code: 'MG50' } });
+    const p = toPurchase(b, 's1', 'career');
+    expect(p).toMatchObject({ kind: 'all', amount: 9950, promo: 'MG50' });
     expect(used([])).toBe(false);
     expect(used([p])).toBe(true);
   });

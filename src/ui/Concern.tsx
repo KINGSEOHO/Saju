@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { analyze, type BirthInput, type SajuAnalysis } from '../engine/index.ts';
 import { generateReport } from '../report/generate.ts';
 import { popSheetState, pushSheetState, Sheet } from './Sheet.tsx';
-import { PAYWALL_DEMO, PRICES, PROMO } from '../config/plans.ts';
+import { PAYWALL_DEMO, PRICES, PROMO, promoPrice } from '../config/plans.ts';
 import { accountApi, resetDemo, type Gift } from '../lib/account.ts';
 import { GiftBox } from './PurchaseCode.tsx';
 import { clearFunnel, funnelLog, ITEM_LABEL, STEP_LABEL } from '../lib/funnel.ts';
@@ -663,7 +663,8 @@ export function ConcernTop({ a }: { a: SajuAnalysis }) {
       <CodeBox u={u} />
       {u.promo && (
         <p className="panel mb-6 text-label text-ink-2" data-promo-on>
-          <b className="text-ink">{PROMO.name}를 넣었어요.</b> 무엇을 사든 결제 한 건이 반값이에요. 잠금 화면의 구매 버튼에 깎인 값이 보여요. {PROMO.untilLabel}까지 쓸 수 있어요.
+          <b className="text-ink">{PROMO.name}를 넣었어요.</b> 전체 묶음이 반값이에요({PRICES.all.toLocaleString('ko-KR')}원 → {promoPrice(PRICES.all).toLocaleString('ko-KR')}원). 고민 4개와 신년운세,
+          세부 풀이 카드와 웹툰이 함께 열려요. 하나씩 살 때와 궁합·재회는 정가예요. {PROMO.untilLabel}까지 쓸 수 있어요.
         </p>
       )}
     </>

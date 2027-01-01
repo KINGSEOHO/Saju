@@ -4,9 +4,8 @@
  *  - NextReco: 결제 완료 창이 읽을 '다음 한 가지'를 그 사람 사주로 채워 둔다 (화면에는 아무것도 그리지 않는다)
  */
 import { useEffect } from 'react';
-import { PRICES, promoLive, promoPrice } from '../config/plans.ts';
 import type { SajuAnalysis } from '../engine/index.ts';
-import { concernOffers, isOpen, promoUsed, sajuKey } from '../lib/entitlements.ts';
+import { concernOffers, isOpen, sajuKey } from '../lib/entitlements.ts';
 import { nextOn, pickNext, setNextCtx, type NextId, type Via } from '../lib/next.ts';
 import { concernMeta, concernsFor, teaserOf } from '../report/concernList.ts';
 import { seasonKey } from '../report/season.ts';
@@ -54,7 +53,6 @@ export function NextReco({ a, onGo }: { a: SajuAnalysis; onGo: (id: NextId, via:
   const id = pick?.id;
   const why = pick?.why ?? '';
   const cost = id ? concernOffers(u.ent, id).find((o) => o.kind !== 'all')?.cost : undefined;
-  const canHalf = nextOn('c') && promoLive() && !promoUsed(u.purchases);
   useEffect(() => {
     if (!id || cost === undefined) return setNextCtx(null);
     const year = seasonKey(a).year;
@@ -65,12 +63,13 @@ export function NextReco({ a, onGo }: { a: SajuAnalysis; onGo: (id: NextId, via:
       ask: ASK[id](year),
       teaser: teaserOf(id, year)[0] ?? '',
       cost,
-      half: canHalf ? promoPrice(id === 'year' ? PRICES.year : PRICES.concern) : null,
+      // 할인 코드는 전체 묶음에만 쓰인다 — 카드를 산 사람은 묶음을 살 수 없어서 이 창의 반값 안내는 나오지 않는다
+      half: null,
       go: (v) => onGo(id, v),
     });
     return () => setNextCtx(null);
     // onGo는 그릴 때마다 새로 만들어져서 빼 둔다 (같은 일을 한다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a, id, why, cost, canHalf]);
+  }, [a, id, why, cost]);
   return null;
 }

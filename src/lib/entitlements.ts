@@ -259,10 +259,10 @@ export function partnerOffers(e: Ent, pk: string, prices = PRICES): Offer[] {
 /** 이 구매 코드로 할인 코드를 이미 썼는지 — 한 번 쓰면 끝 (환불받았어도 다시 쓰지 못한다) */
 export const promoUsed = (list: Purchase[]) => list.some((p) => !!p.promo);
 
-/** 할인 코드를 넣은 사람에게 보여 줄 선택지 — 값이 반이 되고, 원래 값을 함께 보여 준다 (첫 결제 혜택과는 겹치지 않는다) */
+/** 할인 코드를 넣은 사람에게 보여 줄 선택지 — 전체 묶음만 값이 반이 되고, 원래 값을 함께 보여 준다. 그 밖의 선택지는 정가 그대로다 */
 export function withPromo(offers: Offer[]): Offer[] {
   return offers.map((o) => {
-    if (o.promo || o.cost <= 0) return o;
+    if (o.promo || o.cost <= 0 || o.kind !== 'all') return o;
     const cost = promoPrice(o.cost);
     return { ...o, cost, label: o.label.replace(won(o.cost), won(cost)), promo: { name: PROMO.name, was: o.cost, code: PROMO.code } };
   });
@@ -285,12 +285,11 @@ export type PayCheck = 'ok' | 'owned' | 'price';
  * 이미 열린 것에는 돈을 받지 않고, 화면에 남아 있던 옛 값으로 결제되지 않게 한다.
  */
 export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, prices = PRICES, rules: OfferRules = OFFER_RULES, now = Date.now()): PayCheck {
-  // 할인 코드 — 기간 안이고 이 구매 코드로 아직 안 썼을 때만. 값은 '정가로 살 수 있는 것의 반값'이어야 한다
+  // 할인 코드 — 전체 묶음에만, 기간 안이고 이 구매 코드로 아직 안 썼을 때만. 값은 '묶음 정가의 반값'이어야 하고, 정가로 묶음을 살 수 있는 사람이어야 한다
   if (p.promo) {
     if (normalizePromo(p.promo) !== p.promo || !promoLive(now) || promoUsed(list)) return 'price';
-    const lists = [...new Set(Object.values(prices))].filter((v) => promoPrice(v) === p.amount);
-    const got = lists.map((amount) => checkPurchase(list, { ...p, amount, promo: undefined }, season, prices, rules, now));
-    return got.includes('ok') ? 'ok' : got.includes('owned') ? 'owned' : 'price';
+    if (p.kind !== 'all' || p.amount !== promoPrice(prices.all)) return 'price';
+    return checkPurchase(list, { ...p, amount: prices.all, promo: undefined }, season, prices, rules, now);
   }
   if (p.kind === 'cards' || p.item === 'cards') {
     if (p.kind !== 'cards' || p.item !== 'cards') return 'price';
