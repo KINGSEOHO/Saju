@@ -34,7 +34,8 @@ function world() {
     },
     moveGifts: async () => undefined,
     voidGift: async () => undefined,
-    addRefund: async () => undefined,
+    raiseRefund: async () => undefined,
+    giftUsed: async () => false,
   } as unknown as Store;
   const linkOf = new Map<string, string>();
   const profiles = new Map<string, string>();

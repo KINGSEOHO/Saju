@@ -8,10 +8,12 @@
  *     그사이 다른 기기에서 먼저 산 것이 있어 이미 열린 것이면(owned) 결제를 전액 취소한다.
  *     같은 결제를 두 번 확인해도(화면 · 웹훅) 기록은 한 번만 남는다.
  *  4. redeem: 다른 기기의 구매 코드로 합칠 때 겹쳐 낸 돈(overpaid)은 그 결제를 부분 취소해 돌려준다.
+ *  5. 환불: 이미 기록한 결제를 포트원이 '취소됨'이라고 답하면(콘솔에서 환불) 그 기록을 전액 환불로 적어 리포트를 닫는다.
+ *     웹훅 내용은 믿지 않고 늘 포트원에 다시 묻는다. 일부 취소는 포트원이 알려 준 취소 합계까지만 적는다(우리가 합치며 돌려준 몫과 겹쳐 세지 않게).
  *
  * 기록에는 '구매 코드 · 산 항목 · 사주 구분값(생일로 만든 짧은 암호값) · 금액 · 결제 번호 · 언제'만 남는다.
  */
-import { checkPurchase, overpaid, shortTarget, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
+import { checkPurchase, overpaid, promoUsed, shortTarget, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
 import { CONCERNS } from '../../src/report/concernList.ts';
 import { newCode, normalizeCode, secureRandom } from '../../src/lib/code.ts';
 import { normalizePromo, OFFER_RULES, PRICES } from '../../src/config/plans.ts';
@@ -43,12 +45,17 @@ export interface Store {
   addPurchase(code: string, p: StoredPurchase): Promise<void>;
   /** from 계정의 기록을 to 계정으로 옮기고, 이번에 실제로 옮긴 기록을 돌려준다 */
   movePurchases(from: string, to: string): Promise<StoredPurchase[]>;
-  /** 그 결제의 돌려준 돈을 더한다 — 동시에 더해도 하나가 사라지지 않게 */
-  addRefund(code: string, paymentId: string, amount: number): Promise<void>;
+  /**
+   * 그 결제의 돌려준 돈을 total까지 올린다 — 이미 그 이상이면 그대로 둔다 (줄이지 않는다).
+   * 더하지 않고 '합계'로 적어서, 같은 취소를 합치기와 웹훅이 함께 적어도 두 번 세지 않는다.
+   */
+  raiseRefund(paymentId: string, total: number): Promise<void>;
   /** 합친 계정이 이벤트로 받은 코드도 함께 옮긴다 */
   moveGifts(from: string, to: string): Promise<void>;
   /** 전액 돌려준 결제로 받은 이벤트 코드는 (아직 안 썼으면) 끝낸다 */
   voidGift(paymentId: string, now: number): Promise<void>;
+  /** 이 결제로 받은 이벤트 코드를 누가 이미 썼는지 (기간이 지났거나 끝낸 것은 쓴 것이 아니다) */
+  giftUsed(paymentId: string): Promise<boolean>;
   saveOrder(o: Order): Promise<void>;
   getOrder(paymentId: string): Promise<Order | null>;
   /** ready → confirming 을 한 번만 허락한다 (동시에 두 번 확인해도 기록이 한 번만 남게) */
@@ -72,12 +79,14 @@ export interface PaymentInfo {
   status: string;
   total: number;
   currency: string;
-  /** 결제가 안 됐을 때 포트원이 알려 준 사유 (PG 코드·메시지) — 시험·고객센터용 */
+  /** 결제가 안 됐을 때 포트원이 알려 준 사유 (PG 코드·메시지) — 서버 기록에만 남기고 손님 화면으로는 보내지 않는다 */
   why?: string;
   /** 포트원 테스트 채널로 한 결제 (실제 돈이 오가지 않거나 자동 취소된다) */
   test?: boolean;
   /** 결제된 시각 (ms) */
   paidAt?: number;
+  /** 지금까지 취소된 금액의 합 (원) — 일부 취소(PARTIAL_CANCELLED)일 때 쓴다 */
+  cancelled?: number;
 }
 
 export interface Gateway {
@@ -202,7 +211,13 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
   if (!order) return { ok: false, reason: 'unknown' };
   // 결제창을 연 사이 구매 코드를 합쳤으면 지금 코드에 남긴다
   const code = await resolve(store, order.code);
-  if (order.status === 'paid') return { ok: true, code, ...(await bundleGift(store, order, code)) };
+  // 이미 기록한 결제 — 그 뒤 환불(포트원 콘솔에서 취소)됐는지 포트원에 물어 보고, 됐으면 기록을 닫는다.
+  // 구매 코드는 결제 번호를 가진 쪽에 돌려준다: 휴대폰 결제창에서 돌아온 창이 처음과 다른 브라우저(앱 안 브라우저 → 기본 브라우저)일 수 있어
+  // 그 창에는 구매 코드가 없고, 이 답으로만 산 것을 찾을 수 있다. 결제 번호는 서버가 만든 추측하기 어려운 값이고 횟수 제한(rate.ts)도 건다.
+  if (order.status === 'paid') {
+    if (await syncRefund(store, gw, order, now)) return { ok: false, reason: 'cancelled' };
+    return { ok: true, code, ...(await bundleGift(store, order, code)) };
+  }
   if (order.status === 'cancelled') return { ok: false, reason: 'cancelled' };
   let pay = await gw.getPayment(paymentId);
   // 인증만 끝난 결제(READY) + 승인표가 왔으면 승인을 요청한다. 금액은 화면 말고 주문에 적힌 값으로,
@@ -215,12 +230,17 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
     try {
       await gw.approve(paymentId, token, order.purchase.amount);
     } catch (e) {
-      return { ok: false, reason: 'not_paid', status: 'APPROVE_FAILED', why: e instanceof Error ? e.message.slice(0, 200) : '' };
+      // 결제사가 알려 준 글은 서버 기록에만 남긴다 (손님에게는 짧은 상태와 결제 번호만 — 고객센터는 결제 번호로 이 줄을 찾는다)
+      console.error('confirm approve failed', paymentId, e instanceof Error ? e.message.slice(0, 200) : e);
+      return { ok: false, reason: 'not_paid', status: 'APPROVE_FAILED' };
     }
     pay = await gw.getPayment(paymentId);
   }
-  // 포트원이 답한 상태를 함께 돌려준다 (READY: 결제창에서 안 끝남 · FAILED · HTTP_401: 키 문제 등) — 고객센터·시험용
-  if (!pay || pay.status !== 'PAID') return { ok: false, reason: 'not_paid', status: pay?.status ?? 'none', ...(pay?.why ? { why: pay.why } : {}) };
+  // 포트원이 답한 상태(짧은 코드)만 함께 돌려준다 (READY: 결제창에서 안 끝남 · FAILED · HTTP_401: 키 문제 등). 자세한 사유는 서버 기록에만
+  if (!pay || pay.status !== 'PAID') {
+    if (pay?.why) console.error('confirm not paid', paymentId, pay.status, pay.why);
+    return { ok: false, reason: 'not_paid', status: shortStatus(pay?.status) };
+  }
   // 같은 결제를 화면과 웹훅이 동시에 확인해도 한 번만 남긴다
   if (!(await store.claimOrder(paymentId))) {
     // 화면과 웹훅이 동시에 확인하는 중 — 먼저 잡은 쪽이 기록을 마칠 때까지 잠깐(최대 3초쯤) 기다린다
@@ -239,6 +259,29 @@ export async function confirm(store: Store, gw: Gateway, rawId: unknown, now: nu
     await store.setOrderStatus(paymentId, 'ready').catch(() => undefined);
     throw e;
   }
+}
+
+/** 손님 화면으로 보내는 상태 — 포트원의 상태 이름이나 HTTP_숫자 꼴만 (그 밖의 글은 보내지 않는다) */
+const shortStatus = (s: string | undefined) => (s && /^[A-Z_0-9]{1,30}$/.test(s) ? s : 'none');
+
+/**
+ * 이미 기록한 결제가 그 뒤 취소(환불)됐는지 포트원에 물어 맞춘다 — 전액 취소면 true (리포트를 닫았다).
+ *  - CANCELLED: 기록의 돌려준 돈을 낸 돈까지 올리고(전액 환불 → 이용권 계산에서 빠진다), 안 쓴 이벤트 코드를 끝내고, 주문을 '취소'로 바꾼다.
+ *  - PARTIAL_CANCELLED: 포트원이 알려 준 취소 합계까지만 올린다. 우리가 합치며 돌려준 몫도 그 합계에 들어 있어 겹쳐 세지 않는다.
+ * 여러 번 불러도 결과가 같다. 포트원이 답하지 않거나 다른 상태면 아무것도 바꾸지 않는다 (확인하지 못한 채 닫지 않는다).
+ */
+async function syncRefund(store: Store, gw: Gateway, order: Order, now: number): Promise<boolean> {
+  const { paymentId } = order;
+  const pay = await gw.getPayment(paymentId).catch(() => null);
+  if (!pay) return false;
+  const amount = order.purchase.amount;
+  const back = pay.status === 'CANCELLED' ? amount : pay.status === 'PARTIAL_CANCELLED' && typeof pay.cancelled === 'number' ? Math.min(Math.max(Math.floor(pay.cancelled), 0), amount) : 0;
+  if (back <= 0) return false;
+  await store.raiseRefund(paymentId, back);
+  if (back < amount) return false;
+  await store.voidGift(paymentId, now).catch(() => undefined);
+  await store.setOrderStatus(paymentId, 'cancelled');
+  return true;
 }
 
 /** 결제됨을 확인하고 주문을 맡은 뒤 — 기록하거나, 받을 수 없는 결제면 전액 취소한다 */
@@ -262,7 +305,18 @@ async function settle(store: Store, gw: Gateway, order: Order, code: string, pay
   // 결제창을 연 사이 다른 기기에서 먼저 산 것이 있으면 겹친 결제다 — 기록하지 않고 돌려준다
   const check = checkPurchase(list, order.purchase, order.season, PRICES, OFFER_RULES, order.at);
   if (check !== 'ok') return refundAll('이미 열린 리포트라 자동 취소', check);
-  await store.addPurchase(code, { ...order.purchase, target: shortTarget(order.purchase.target), at: now, paymentId });
+  try {
+    await store.addPurchase(code, { ...order.purchase, target: shortTarget(order.purchase.target), at: now, paymentId });
+  } catch (e) {
+    // 기록하지 못했다 — 그사이 같은 계정에 다른 결제가 먼저 기록돼 표의 규칙(할인 코드는 한 건)에 걸렸을 수 있다.
+    // 다시 읽어 이 결제가 이미 남아 있으면 마무리만 하고, 이제는 받을 수 없는 결제면 돌려준다. 그 밖의 실패는 다시 확인하게 둔다
+    const after = await store.purchases(code);
+    if (!after.some((p) => p.paymentId === paymentId)) {
+      const again = checkPurchase(after, order.purchase, order.season, PRICES, OFFER_RULES, order.at);
+      if (again !== 'ok') return refundAll('이미 열린 리포트라 자동 취소', again);
+      throw e;
+    }
+  }
   await store.setOrderStatus(paymentId, 'paid');
   return { ok: true, code, ...(await bundleGift(store, order, code)) };
 }
@@ -283,6 +337,8 @@ async function bundleGift(store: Store, order: Order, code: string): Promise<{ g
  * 결제 이벤트 — 돈을 내고 결제한 뒤 후기를 남기면 무료 코드 하나. 결제 한 건에 하나 (후기 내용·점수와 상관없이).
  * '카드 전부 열기'(2,900원)는 이벤트에 들지 않는다 — 무료 코드(3,900원짜리)가 낸 돈보다 커서. 할인 코드로 산 결제도 같다.
  * reason: nopay(유료 결제가 없음) · done(결제마다 이미 받음) · soldout(준비한 코드가 다 나감)
+ * 후기를 실제로 남겼는지는 여기서 확인하지 못한다 — 후기는 이 서버가 아니라 스프레드시트(Apps Script)로 가서 서버에 기록이 없다.
+ * 그래서 '결제 한 건에 하나'와, 그 결제를 돌려줄 때 쓴 코드 값만큼은 돌려주지 않는 것(redeem)으로 남용을 막는다.
  */
 export async function claimGift(store: Store, body: { code?: unknown }): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
@@ -321,8 +377,9 @@ export async function couponHash(code: string): Promise<string> {
 /**
  * 무료 코드로 고민 리포트 하나를 연다. 이미 열려 있으면 코드를 쓰지 않는다.
  * 쓰면 그 코드는 끝 (다시 넣어도 안 된다). 기록은 kind 'free', 금액 0.
+ * detail: 못 쓴 까닭을 나눠 알려 줄지 (횟수 제한이 제대로 걸린 요청일 때만 true로 부른다).
  */
-export async function useCoupon(store: Store, body: { code?: unknown; coupon?: unknown; item?: unknown; target?: unknown }, now: number): Promise<ApiResult> {
+export async function useCoupon(store: Store, body: { code?: unknown; coupon?: unknown; item?: unknown; target?: unknown }, now: number, detail = true): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   if (!own || !(await store.hasAccount(own))) return { ok: false, reason: 'unknown' };
   const coupon = typeof body.coupon === 'string' ? normalizeCoupon(body.coupon) : null;
@@ -336,7 +393,9 @@ export async function useCoupon(store: Store, body: { code?: unknown; coupon?: u
   if (open === 'owned') return { ok: false, reason: 'owned' };
   const hash = await couponHash(coupon);
   if (!(await store.takeCoupon(hash, now, { code, item }))) {
-    const why = await store.couponState?.(hash, now).catch(() => undefined);
+    // '이미 쓴 코드' · '기간이 지난 코드'는 그 코드가 있다는 뜻이라, 횟수 제한이 걸린 요청에만 알려 준다 (detail).
+    // 횟수 제한이 돌지 않을 때(표가 아직 없거나 고장)는 모두 '없는 코드'로만 답한다 — 마구 넣어 보며 있는 코드를 가려내지 못하게.
+    const why = detail ? await store.couponState?.(hash, now).catch(() => undefined) : undefined;
     return { ok: false, reason: why === 'used' ? 'coupon_used' : why === 'expired' ? 'coupon_expired' : 'coupon' };
   }
   try {
@@ -348,6 +407,14 @@ export async function useCoupon(store: Store, body: { code?: unknown; coupon?: u
   return { ok: true, code };
 }
 
+/** 이벤트 코드 하나의 값 — 3,900원짜리 고민 리포트 하나 */
+const GIFT_VALUE = PRICES.concern;
+
+/**
+ * 다른 기기의 구매 코드로 합친다. 겹쳐 낸 돈(같은 것을 두 번 산 결제)은 그 결제를 부분 취소해 돌려준다.
+ * reason: promo — 두 코드 모두 할인 코드로 산 결제가 있어 합치지 않는다 ('구매 코드 하나에 한 건'을 코드를 나눠 사서 합치는 것으로 넘지 못하게.
+ *         아무것도 옮기거나 돌려주지 않는다) · busy — 잠시 뒤 다시
+ */
 export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; target?: unknown }, now = Date.now()): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   const want = typeof body.target === 'string' ? normalizeCode(body.target) : null;
@@ -355,6 +422,8 @@ export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; 
   const target = await resolve(store, want);
   const mine = own && (await store.hasAccount(own)) ? await resolve(store, own) : null;
   if (!mine || mine === target) return { ok: true, merged: 0, code: target };
+  // 할인 코드는 구매 코드 하나에 한 건 — 합친 코드에 두 건이 되면 합치지 않는다 (돈을 더 받거나 돌려주지 않고 그대로 둔다)
+  if (promoUsed(await store.purchases(mine)) && promoUsed(await store.purchases(target))) return { ok: false, merged: 0, reason: 'promo' };
   // 이 코드를 합치는 일을 먼저 맡는다 — 같은 코드를 동시에 여러 번 합쳐 같은 돈을 여러 번 돌려받지 못하게
   if (!(await store.claimAlias(mine, target))) return { ok: true, merged: 0, code: await resolve(store, mine) };
   // 그사이 상대 코드가 거꾸로 이 코드로 합쳐졌으면(서로를 가리키면) 물리고 다시 하게 한다
@@ -364,16 +433,33 @@ export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; 
   }
   const theirs = await store.purchases(target);
   // 이번에 실제로 옮긴 기록만 셈한다
-  const moved = await store.movePurchases(mine, target);
+  let moved: StoredPurchase[];
+  try {
+    moved = await store.movePurchases(mine, target);
+  } catch (e) {
+    // 옮기지 못했으면(그사이 양쪽에 할인 결제가 생겨 표의 규칙에 걸린 경우 등) 합치기를 물린다 — 기록이 예전 코드에 남은 채 코드만 바뀌지 않게
+    console.error('redeem move failed', e instanceof Error ? e.message : e);
+    await store.dropAlias(mine);
+    return { ok: false, merged: 0, reason: 'busy' };
+  }
   await store.moveGifts(mine, target).catch(() => undefined);
   let refund = 0;
   if (moved.length) {
     const joined = [...theirs, ...moved];
     const back = overpaid(joined);
     for (let i = 0; i < joined.length; i++) {
-      const amt = back[i];
+      let amt = back[i];
       const p = joined[i];
       if (!amt || !p.paymentId) continue;
+      const done = p.refunded ?? 0;
+      // 이 결제로 받은 이벤트 코드를 이미 썼으면 그 값(3,900원)만큼은 돌려주지 않는다 — 사고, 코드를 받아 쓰고, 합쳐서 전액 돌려받기를 되풀이하지 못하게.
+      // 확인하지 못했으면 쓴 것으로 본다 (돌려주지 못한 돈은 기록을 보고 손으로 돌려준다)
+      const spent = await store.giftUsed(p.paymentId).catch((e) => {
+        console.error('redeem gift check failed', p.paymentId, e instanceof Error ? e.message : e);
+        return true;
+      });
+      if (spent) amt = Math.max(0, Math.min(amt, p.amount - GIFT_VALUE - done));
+      if (!amt) continue;
       try {
         await gw.cancel(p.paymentId, amt, '구매 코드를 합치며 겹쳐 낸 금액 환불');
       } catch (e) {
@@ -381,10 +467,15 @@ export async function redeem(store: Store, gw: Gateway, body: { code?: unknown; 
         console.error('redeem refund failed', p.paymentId, amt, e instanceof Error ? e.message : e);
         continue;
       }
-      await store.addRefund(target, p.paymentId, amt);
+      // 돌려준 돈은 '합계'로 적는다 — 포트원이 알려 준 취소 합계가 더 크면(콘솔에서 따로 돌려준 몫) 그 값으로.
+      // 이 취소로 포트원이 보내는 웹훅(syncRefund)이 먼저 적어도 두 번 세지 않는다
+      const pay = await gw.getPayment(p.paymentId).catch(() => null);
+      const told = pay?.status === 'CANCELLED' ? p.amount : typeof pay?.cancelled === 'number' ? Math.min(Math.max(Math.floor(pay.cancelled), 0), p.amount) : 0;
+      const total = Math.max(done + amt, told);
+      await store.raiseRefund(p.paymentId, total);
       refund += amt;
       // 전액 돌려준 결제로 받은 이벤트 코드는 끝낸다 (샀다가 합쳐 돌려받기를 되풀이해 코드만 모으지 못하게)
-      if ((p.refunded ?? 0) + amt >= p.amount) await store.voidGift(p.paymentId, now).catch(() => undefined);
+      if (total >= p.amount) await store.voidGift(p.paymentId, now).catch(() => undefined);
     }
   }
   return { ok: true, merged: moved.length, code: target, ...(refund ? { refund } : {}) };

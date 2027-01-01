@@ -16,7 +16,8 @@
  *  - 이용권은 사람(양력 생일) 단위다. 태어난 시간·곳을 고쳐 넣거나 음력으로 다시 넣어도 이미 연 것은 그대로 열려 있다.
  *  - 결제 직전에 서버가 checkPurchase로 다시 본다. 이미 열린 것이면 승인하지 않고(돈이 빠지지 않는다), 다른 화면에서
  *    산 것이 있어 값이 바뀌었으면 새 값으로 다시 고르게 한다.
- *  - 두 기기의 기록을 합쳤을 때 겹쳐 낸 돈은 overpaid로 계산해 환불한다 (이미 연 것을 또 샀거나 묶음 가격을 넘겨 낸 만큼).
+ *  - 두 기기의 기록을 합쳤을 때 겹쳐 낸 돈은 overpaid로 계산해 환불한다 (같은 것을 두 번 산 만큼 — 차액 결제를 켠 규칙에서는 묶음 가격을 넘겨 낸 만큼도).
+ *  - 전액 환불한 결제(refunded ≥ amount)는 아무것도 열지 않는다. 일부만 돌려준 결제는 그대로 열려 있다.
  */
 import { normalizePromo, OFFER_RULES, PRICES, PROMO, promoLive, promoPrice, type OfferRules } from '../config/plans.ts';
 import { CONCERNS, type ConcernId } from '../report/concernList.ts';
@@ -115,6 +116,8 @@ export const partnerKey = (a: Born) => bucket(hash32(`p|${dayOf(a)}`));
 const pairOf = (saju: string, pk: string) => `${saju}>${pk}`;
 /** 셈에 넣는 돈 — 낸 돈에서 돌려준 돈을 뺀다 */
 const netOf = (p: Purchase) => p.amount - (p.refunded ?? 0);
+/** 전액 돌려준 결제 — 더는 아무것도 열지 않는다 (환불·겹친 결제 취소). 무료 기록(0원)은 돌려줄 돈이 없으니 해당 없다 */
+const refundedAll = (p: Purchase) => p.amount > 0 && netOf(p) <= 0;
 
 const DEFAULT_SEASON: SeasonKey = { year: 0, title: '올해 운세' };
 
@@ -127,6 +130,8 @@ export function entOf(list: Purchase[], saju: string, season: SeasonKey = DEFAUL
   const e: Ent = { season, paid: [], frees: [], years: [], all: false, spent: 0, partners: [], first: !list.some((p) => p.amount > 0), cards: false };
   const me = shortKey(saju);
   for (const p of list) {
+    // 전액 환불한 결제는 없는 것으로 본다 (겹쳐 내서 돌려준 결제는 남은 다른 기록이 그 리포트를 열어 둔다)
+    if (refundedAll(p)) continue;
     const [s, pk] = shortTarget(p.target).split('>');
     // 돈을 낸 기록(돌려준 돈을 빼고도 남은 것)이 이 사주의 것이면 카드도 열린다 — 궁합·재회는 '내 사주>상대'
     if (netOf(p) > 0 && s === me) e.cards = true;
@@ -203,7 +208,8 @@ export function concernOffers(e: Ent, id: ConcernId, prices = PRICES, rules: Off
   // 차액 결제를 끈 동안: 정해진 값으로만 판다 — 아무것도 안 샀으면 하나(3,900·6,900) 또는 전부(묶음 가격), 하나라도 샀으면 하나씩만
   if (!rules.topup) {
     out.push({ kind: 'one', cost: single, label: `${won(single)}에 ${id === 'year' ? yearName : '이 고민'} 구매하기` });
-    if (e.spent === 0 && !e.all)
+    // 고민 4개가 (무료 코드로라도) 이미 다 열렸으면 묶음이 더해 주는 것은 신년운세뿐 — 6,900원짜리를 19,900원에 권하지 않는다
+    if (e.spent === 0 && !e.all && lockedCore > 0)
       out.push({
         kind: 'all',
         cost: prices.all,
@@ -301,7 +307,7 @@ export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, 
   if (p.kind === 'all') {
     if (e.all && isOpen(e, 'year')) return 'owned';
     // 차액 결제를 끈 동안에는 아무것도 안 산 사람만 묶음 정가로 산다
-    if (!rules.topup) return !e.all && e.spent === 0 && p.amount === prices.all ? 'ok' : 'price';
+    if (!rules.topup) return !e.all && e.spent === 0 && p.amount === prices.all && CORE_CONCERNS.some((c) => !isOpen(e, c)) ? 'ok' : 'price';
     return !e.all && Math.max(prices.all - e.spent, 0) === p.amount ? 'ok' : 'price';
   }
   if (isOpen(e, p.item)) return 'owned';
@@ -310,34 +316,71 @@ export function checkPurchase(list: Purchase[], p: Purchase, season: SeasonKey, 
 
 const NO_SEASON: SeasonKey = { year: 0, title: '' };
 
+/** 산 시각이 같을 때의 순서 — 화면이 권하는 순서대로(카드 → 하나씩 → 묶음) 본다. 그래야 정상으로 산 기록을 겹친 결제로 보지 않는다 */
+const KIND_RANK: Record<PurchaseKind, number> = { cards: 0, free: 1, partnerFree: 1, one: 2, partner: 3, all: 4 };
+/** 산 순서 — 같은 시각이면 기록 내용으로 정한다 (목록에 놓인 순서에 따라 답이 달라지지 않게) */
+function byTime(list: Purchase[]): number[] {
+  const key = (p: Purchase) => `${KIND_RANK[p.kind] ?? 9}|${p.item}|${p.target}|${p.amount}|${p.year ?? ''}|${p.refunded ?? 0}`;
+  return list.map((_, i) => i).sort((i, j) => list[i].at - list[j].at || (key(list[i]) < key(list[j]) ? -1 : key(list[i]) > key(list[j]) ? 1 : 0));
+}
+
 /**
- * 겹쳐 낸 돈 — 기록마다 돌려줄 금액(원). 산 순서대로 다시 셈하면서, 그때 이미 열려 있던 것을 또 샀으면 전부,
- * 묶음 가격(전부 열기)을 넘겨 냈으면 넘친 만큼을 돌려준다. 이미 돌려준 몫은 다시 세지 않는다.
+ * 겹쳐 낸 돈 — 기록마다 돌려줄 금액(원). 이미 돌려준 몫은 다시 세지 않는다.
  * 한 기기 안에서는 화면이 막아 생기지 않고, 코드를 모른 채 다른 기기에서 산 뒤 기록을 합칠 때 생긴다.
+ *
+ *  - 차액 결제를 끈 동안(출시 규칙, rules.topup = false): '정해진 값으로 하나씩'이 규칙이라 **같은 것을 두 번 산 것만** 돌려준다.
+ *    하나씩 다 사서 묶음 가격을 넘겼다고 돌려주지 않는다 (한 계정에서 그렇게 사도 돌려주지 않으므로).
+ *    같은 고민·같은 해 신년운세·같은 상대·카드를 두 번 샀으면 나중 결제를, 하나씩 산 뒤 묶음을 샀으면 묶음에 든 하나씩 산 결제를,
+ *    지난 시즌 묶음 뒤 새 시즌 묶음을 샀으면 그해 신년운세 값만 남기고 돌려준다.
+ *  - 차액 결제를 켠 규칙: 산 순서대로 다시 셈하면서, 그때 이미 열려 있던 것을 또 샀으면 전부, 묶음 가격을 넘겨 냈으면 넘친 만큼.
+ * 어느 쪽이든 답은 산 시각(at)으로만 정해지고 목록의 순서와는 상관없다.
  */
-export function overpaid(list: Purchase[], prices = PRICES): number[] {
+export function overpaid(list: Purchase[], prices = PRICES, rules: OfferRules = OFFER_RULES): number[] {
   const out = list.map(() => 0);
-  const kept: Purchase[] = [];
-  const order = list.map((_, i) => i).sort((i, j) => list[i].at - list[j].at);
-  for (const i of order) {
+  /** 지금까지 본 기록 (돌려줄 몫을 뺀 모습) — 목록의 자리 그대로 */
+  const kept: (Purchase | undefined)[] = list.map(() => undefined);
+  const seen = () => kept.filter((p): p is Purchase => !!p);
+  const back = (i: number, amt: number) => {
+    out[i] += amt;
+    kept[i] = { ...list[i], refunded: (list[i].refunded ?? 0) + out[i] };
+  };
+  for (const i of byTime(list)) {
     const p = list[i];
     const net = netOf(p);
+    kept[i] = p;
+    if (net <= 0) continue;
+    kept[i] = undefined;
     let fair = net;
-    if (net > 0 && p.item === 'cards') {
+    if (p.item === 'cards') {
       // 카드는 그때 이미 열려 있었으면(다른 것을 먼저 샀으면) 전부 돌려준다
-      if (entOf(kept, p.target, NO_SEASON, prices).cards) fair = 0;
-    } else if (net > 0 && p.item === 'match') {
+      if (entOf(seen(), p.target, NO_SEASON, prices).cards) fair = 0;
+    } else if (p.item === 'match') {
       const [saju, pk] = p.target.split('>');
-      if (partnerOpen(entOf(kept, saju, NO_SEASON, prices), pk)) fair = 0;
-    } else if (net > 0) {
-      const e = entOf(kept, p.target, { year: p.year ?? 0, title: '' }, prices);
-      // 그때 정직하게 고를 수 있었던 값 — 고민 4개가 이미 열렸으면 신년운세 값, 아니면 묶음 차액
-      const rest = e.all ? (isOpen(e, 'year') ? 0 : prices.year) : Math.max(prices.all - e.spent, 0);
+      if (partnerOpen(entOf(seen(), saju, NO_SEASON, prices), pk)) fair = 0;
+    } else {
+      const e = entOf(seen(), p.target, { year: p.year ?? 0, title: '' }, prices);
       const owned = p.kind === 'all' ? e.all && isOpen(e, 'year') : isOpen(e, p.item as ConcernId);
-      fair = owned ? 0 : Math.min(net, rest);
+      if (rules.topup) {
+        // 그때 정직하게 고를 수 있었던 값 — 고민 4개가 이미 열렸으면 신년운세 값, 아니면 묶음 차액
+        const rest = e.all ? (isOpen(e, 'year') ? 0 : prices.year) : Math.max(prices.all - e.spent, 0);
+        fair = owned ? 0 : Math.min(net, rest);
+      } else if (owned) fair = 0;
+      else if (p.kind === 'all') {
+        // 고민 4개가 이미 다 열려 있었으면 이 묶음이 새로 여는 것은 그해 신년운세뿐
+        if (e.all) fair = Math.min(net, prices.year);
+        else {
+          // 하나씩 먼저 산 것 가운데 이 묶음에 든 것(같은 사주의 고민, 같은 해 신년운세)이 겹친 결제다 — 묶음은 정가 그대로 둔다
+          const me = shortTarget(p.target);
+          list.forEach((q, j) => {
+            const k = kept[j];
+            if (!k || q.kind !== 'one' || netOf(k) <= 0 || shortTarget(q.target) !== me) return;
+            if (q.item === 'year' ? (q.year ?? 0) === (p.year ?? 0) : CORE_CONCERNS.includes(q.item as ConcernId)) back(j, netOf(k));
+          });
+        }
+      }
     }
-    out[i] = net - fair;
-    kept.push(out[i] ? { ...p, refunded: (p.refunded ?? 0) + out[i] } : p);
+    kept[i] = p;
+    if (net - fair) back(i, net - fair);
   }
   return out;
 }
