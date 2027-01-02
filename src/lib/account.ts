@@ -88,9 +88,10 @@ export interface AccountApi {
   redeem(code: string): Promise<RedeemResult>;
   /**
    * 무료 코드(FREE-XXXX-XXXX)로 고민 리포트(3,900원짜리) 하나를 연다. 한 번 쓰면 그 코드는 끝.
+   * 전체 묶음 코드(PASS-XXXX-XXXX)는 item 'all'로 부른다 — 고민 4개 · 그해(year) 신년운세 · 카드와 웹툰이 열린다.
    * reason: 'coupon'(없는 코드) · 'used'(이미 쓴 코드) · 'expired'(기간이 지남) · 'owned'(이미 열려 있어 코드를 쓰지 않음) · 'where'(이 리포트에는 못 씀) · 'fail'
    */
-  coupon(input: string, item: ConcernId, target: string): Promise<CouponResult>;
+  coupon(input: string, item: ConcernId | 'all', target: string, year?: number): Promise<CouponResult>;
   /** 결제 이벤트로 받은 무료 코드들 */
   gifts(): Promise<Gift[]>;
   /** 결제 이벤트로 남은 코드 수 (0이면 이벤트 끝) */
@@ -163,12 +164,17 @@ export const demoApi: AccountApi & { record(p: Purchase): Promise<void> } = {
     const all = read<Record<string, Purchase[]>>(STORE, {});
     write(STORE, { ...all, [code]: [...(all[code] ?? []), p] });
   },
-  async coupon(input, item, target) {
+  async coupon(input, item, target, year) {
     const used = read<string[]>(COUPON_USED, []);
     const c = input.toUpperCase().replace(/[^0-9A-Z]/g, '');
-    if (c !== 'FREETESTTEST' || used.includes(c)) return { ok: false, reason: 'coupon' };
+    if (c !== (item === 'all' ? 'PASSTESTTEST' : 'FREETESTTEST') || used.includes(c)) return { ok: false, reason: 'coupon' };
     const code = mine();
     const all = read<Record<string, Purchase[]>>(STORE, {});
+    if (item === 'all') {
+      write(STORE, { ...all, [code]: [...(all[code] ?? []), { kind: 'all', item: 'career', target, amount: 0, at: Date.now(), ...(year ? { year } : {}) }] });
+      write(COUPON_USED, [...used, c]);
+      return { ok: true, code };
+    }
     if ((all[code] ?? []).some((p) => p.item === item && shortTarget(p.target) === shortTarget(target))) return { ok: false, reason: 'owned' };
     write(STORE, { ...all, [code]: [...(all[code] ?? []), { kind: 'free', item, target, amount: 0, at: Date.now() }] });
     write(COUPON_USED, [...used, c]);
@@ -293,8 +299,8 @@ export function useAccount() {
       if (r.ok) changed();
       return r;
     },
-    coupon: async (input: string, item: ConcernId, target: string) => {
-      const r = await accountApi.coupon(input, item, target);
+    coupon: async (input: string, item: ConcernId | 'all', target: string, year?: number) => {
+      const r = await accountApi.coupon(input, item, target, year);
       if (r.ok) changed();
       return r;
     },

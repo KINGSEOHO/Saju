@@ -38,6 +38,7 @@ export function CardsGate({ a, card }: { a: SajuAnalysis; card: string }) {
       fresh={u.ent.first}
       onTake={(o, buyer) => u.buy(o, null, undefined, buyer)}
       onRedeem={u.redeem}
+      onPass={u.pass}
       cards={{ card, lead: LEAD[card] ?? '나머지 카드 6장 전부 열기', year }}
     >
       {null}

@@ -172,7 +172,7 @@ export function PurchaseCodeDialog() {
           <h2 id="pay-code-title" className="mt-3 text-title3 font-bold text-ink">
             {shown?.title}
           </h2>
-          {shown?.what && shown.title === '결제됐어요' && (
+          {shown?.what && (shown.title === '결제됐어요' || shown.title === '코드로 열었어요') && (
             <p className="mt-1 text-ui font-semibold text-ink" data-pay-opened>
               {josa(shown.what, '이/가')} 열렸어요.
             </p>

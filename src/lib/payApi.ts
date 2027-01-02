@@ -149,9 +149,9 @@ export const payApi: AccountApi = {
       return { ok: false, reason: 'fail', detail: tech(`${step}: ${e instanceof Error ? e.message : String(e)}`) };
     }
   },
-  async coupon(input, item, target): Promise<CouponResult> {
+  async coupon(input, item, target, year): Promise<CouponResult> {
     try {
-      const r = await call('coupon', { code: await myCode(), coupon: input, item, target });
+      const r = await call('coupon', { code: await myCode(), coupon: input, item, target, ...(year ? { year } : {}) });
       if (r.ok && typeof r.code === 'string') {
         if (r.code !== readCode()) writeCode(r.code);
         return { ok: true, code: r.code };

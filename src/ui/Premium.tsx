@@ -117,6 +117,8 @@ export function useUnlock(saju: string, season: SeasonKey) {
     buy: (o: Offer, id: ConcernId | null, pk?: string, buyer?: Buyer) => acct.pay(purchaseOf(o, saju, id, pk, season.year), season, buyer),
     /** 무료 코드로 고민 하나 열기 */
     coupon: (input: string, id: ConcernId) => acct.coupon(input, id, saju),
+    /** 전체 묶음 코드(PASS-)로 고민 4개 · 신년운세 · 카드와 웹툰 열기 */
+    pass: (input: string) => acct.coupon(input, 'all', saju, season.year),
   };
 }
 
@@ -501,6 +503,16 @@ function redeemNote(r: RedeemResult): PayNote {
 /** 다른 기기에서 산 기록 불러오기 — 이 기기에서 따로 산 것이 있으면 합친다. open: 처음부터 펼쳐 둘 때 (결제 전 확인에서 왔을 때) */
 /** 'FREE-'로 시작하면 무료 코드 — 구매 코드 칸에 함께 받는다 (따로 칸을 두지 않는다: 산 사람이 손해 본 느낌이 들지 않게) */
 const isCoupon = (s: string) => /^FREE/.test(s.toUpperCase().replace(/[^0-9A-Z]/g, ''));
+/** 'PASS-'로 시작하면 전체 묶음 코드 — 어느 잠금 화면에서 넣어도 된다 */
+const isPass = (s: string) => /^PASS/.test(s.toUpperCase().replace(/[^0-9A-Z]/g, ''));
+const PASS_MSG: Record<Exclude<CouponResult, { ok: true }>['reason'], string> = {
+  owned: '이미 전부 열려 있어요. 코드는 쓰지 않았어요.',
+  where: '지금은 이 코드를 쓸 수 없어요. 잠시 뒤 다시 해 주세요. 코드는 쓰지 않았어요.',
+  used: '이미 쓴 코드예요.',
+  expired: '사용 기간이 지난 코드예요.',
+  coupon: '없는 코드예요. PASS-로 시작하는 코드를 다시 확인해 주세요.',
+  fail: '잠시 뒤 다시 해 주세요. 코드는 쓰지 않았어요.',
+};
 const COUPON_MSG: Record<Exclude<CouponResult, { ok: true }>['reason'], string> = {
   owned: '이미 열려 있는 리포트예요. 코드는 쓰지 않았어요.',
   where: '무료 코드는 이직·진로, 연애·결혼, 돈, 시험·합격 리포트에서 쓸 수 있어요. 그 리포트의 잠금 화면에서 넣어 주세요. 코드는 쓰지 않았어요.',
@@ -515,6 +527,8 @@ function Redeem({
   onDone,
   onCoupon,
   onCouponDone,
+  onPass,
+  onPassDone,
   onPromo,
   open: start = false,
   onBack,
@@ -525,6 +539,9 @@ function Redeem({
   onDone: (r: RedeemResult) => void;
   onCoupon?: (code: string) => Promise<CouponResult>;
   onCouponDone?: (code: string) => void;
+  /** 전체 묶음 코드(PASS-)를 넣었을 때 */
+  onPass?: (code: string) => Promise<CouponResult>;
+  onPassDone?: (code: string) => void;
   open?: boolean;
   onBack?: () => void;
 }) {
@@ -556,6 +573,15 @@ function Redeem({
           return onPromo?.();
         }
         setBusy(true);
+        if (isPass(code)) {
+          const c = onPass ? await onPass(code) : ({ ok: false, reason: 'where' } as const);
+          setBusy(false);
+          if (!c.ok) return setMsg(PASS_MSG[c.reason]);
+          setOpen(false);
+          setCode('');
+          setMsg('');
+          return onPassDone?.(c.code);
+        }
         if (isCoupon(code)) {
           const c = onCoupon ? await onCoupon(code) : ({ ok: false, reason: 'where' } as const);
           setBusy(false);
@@ -590,9 +616,14 @@ function Redeem({
       </p>
       <p className="mt-1 text-cap text-sub">이 휴대폰에서 따로 산 것이 있어도 사라지지 않아요. 넣은 코드 쪽으로 합치고, 겹쳐 낸 돈이 있으면 환불해 드려요.</p>
       <p className="mt-1 text-cap text-sub">코드를 잃어버렸다면 결제한 날짜와 금액을 고객센터로 알려 주세요. 찾아 드려요.</p>
+      {isPass(code) && onPass && (
+        <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-label text-ink" data-pass-hint>
+          <b>전체 묶음이 열리는 코드예요.</b> 고민 리포트 4개와 신년운세, 세부 풀이 카드와 웹툰이 열려요. 궁합·재회는 들어 있지 않아요. 한 번 쓰면 끝이에요.
+        </p>
+      )}
       {msg && <p className="mt-2 text-label font-semibold text-ink">{msg}</p>}
       <button type="submit" className="btn-primary mt-3 w-full" disabled={busy}>
-        불러오기
+        {isPass(code) && onPass ? '전체 묶음 열기' : '불러오기'}
       </button>
       {/* 코드를 모르는 사람 — 카카오에 이어 둔 적이 있으면 로그인으로 찾는다 */}
       <KakaoLoginBox className="mt-4 border-t border-line pt-4" label="카카오로 로그인해서 찾기" from="restore" />
@@ -676,6 +707,7 @@ export function Premium({
   onTake,
   onRedeem,
   onCoupon,
+  onPass,
   outline,
   teaser,
   keep,
@@ -710,6 +742,8 @@ export function Premium({
   onRedeem?: (code: string) => Promise<RedeemResult>;
   /** 무료 코드로 열기 (3,900원짜리 고민 리포트만) */
   onCoupon?: (code: string) => Promise<CouponResult>;
+  /** 전체 묶음 코드(PASS-)로 열기 — 어느 잠금 화면에서든 */
+  onPass?: (code: string) => Promise<CouponResult>;
   /** 잠겼을 때 보여 줄 상세의 제목들 — 내용은 흐린 줄로 */
   outline?: string[];
   /** 열린 리포트를 내 카톡으로 보낼 때 함께 보내는 한 줄 답 */
@@ -843,6 +877,11 @@ export function Premium({
     close();
     setDone(redeemNote(r));
   };
+  const passDone = (code: string) => {
+    close(true);
+    showPurchaseCode(code, '코드로 열었어요', undefined, false, false, `${ALL_NAMES}, 세부 풀이 카드와 웹툰`);
+    setDone({ title: '전체 묶음을 코드로 열었어요.', text: '고민 리포트 4개와 신년운세, 세부 풀이 카드와 웹툰이 열렸어요.', code });
+  };
   const promoDone = () => {
     close();
     setDone({ title: `${PROMO.name}를 넣었어요.`, text: `전체 묶음 값이 반으로 바뀌었어요. 하나씩 살 때와 궁합·재회는 정가예요. 결제 한 건에만 쓸 수 있고, ${PROMO.untilLabel}까지예요.` });
@@ -875,7 +914,7 @@ export function Premium({
         {pay && asking ? (
           <div data-pay-ask>
             {step === 'redeem' && redeem ? (
-              <Redeem onPromo={promoDone} open onRedeem={redeem} onDone={restored} onBack={() => setStep('confirm')} />
+              <Redeem onPromo={promoDone} open onRedeem={redeem} onPass={TOSS ? undefined : onPass} onPassDone={passDone} onDone={restored} onBack={() => setStep('confirm')} />
             ) : (
               <Confirm o={asking} what={what ?? title} busy={busy} onNo={back} onYes={payNow} fresh={fresh} onRestore={redeem ? () => setStep('redeem') : undefined} />
             )}
@@ -918,7 +957,7 @@ export function Premium({
             )}
             {pay && redeem && (
               <div className="mt-3 text-left">
-                <Redeem onPromo={promoDone} onRedeem={redeem} onDone={restored} />
+                <Redeem onPromo={promoDone} onRedeem={redeem} onPass={TOSS ? undefined : onPass} onPassDone={passDone} onDone={restored} />
               </div>
             )}
           </div>
@@ -968,6 +1007,8 @@ export function Premium({
                   <Redeem
                     open
                     onRedeem={redeem}
+                    onPass={TOSS ? undefined : onPass}
+                    onPassDone={passDone}
                     onCoupon={onCoupon}
                     onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
                     onDone={restored}
@@ -1026,6 +1067,8 @@ export function Premium({
                   <Redeem
                     onPromo={promoDone}
                     onRedeem={redeem}
+                    onPass={TOSS ? undefined : onPass}
+                    onPassDone={passDone}
                     onCoupon={onCoupon}
                     onCouponDone={(code) => (showPurchaseCode(code, '코드로 열었어요'), setDone({ title: '코드로 열었어요.', code }))}
                     onDone={restored}

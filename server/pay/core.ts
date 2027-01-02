@@ -13,7 +13,7 @@
  *
  * 기록에는 '구매 코드 · 산 항목 · 사주 구분값(생일로 만든 짧은 암호값) · 금액 · 결제 번호 · 언제'만 남는다.
  */
-import { checkPurchase, overpaid, promoUsed, shortTarget, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
+import { checkPurchase, entOf, isOpen, overpaid, promoUsed, shortTarget, type Purchase, type SeasonKey } from '../../src/lib/entitlements.ts';
 import { CONCERNS } from '../../src/report/concernList.ts';
 import { newCode, normalizeCode, secureRandom } from '../../src/lib/code.ts';
 import { normalizePromo, OFFER_RULES, PRICES } from '../../src/config/plans.ts';
@@ -361,12 +361,14 @@ export async function eventInfo(store: Store): Promise<ApiResult> {
 
 /** 무료 코드로 열 수 있는 것 — 3,900원짜리 고민 리포트 */
 export const COUPON_ITEMS = new Set(['career', 'love', 'money', 'exam']);
-const COUPON_RE = /^FREE([2-9A-HJKMNP-Z]{8})$/;
+const COUPON_RE = /^(FREE|PASS)([2-9A-HJKMNP-Z]{8})$/;
+/** 'PASS-'로 시작하는 코드는 전체 묶음을 연다 (협찬용, 2027-01). 글자 머리까지 해시에 들어가서 'FREE-' 코드를 'PASS-'로 바꿔 넣을 수는 없다 */
+export const isPass = (coupon: string) => coupon.startsWith('PASS-');
 
-/** 'free-ab2c 3def' → 'FREE-AB2C-3DEF' (모양이 아니면 null) */
+/** 'free-ab2c 3def' → 'FREE-AB2C-3DEF', 'pass ab2c3def' → 'PASS-AB2C-3DEF' (모양이 아니면 null) */
 export function normalizeCoupon(raw: string): string | null {
   const m = COUPON_RE.exec(raw.toUpperCase().replace(/[^0-9A-Z]/g, ''));
-  return m ? `FREE-${m[1].slice(0, 4)}-${m[1].slice(4)}` : null;
+  return m ? `${m[1]}-${m[2].slice(0, 4)}-${m[2].slice(4)}` : null;
 }
 
 export async function couponHash(code: string): Promise<string> {
@@ -378,14 +380,18 @@ export async function couponHash(code: string): Promise<string> {
  * 무료 코드로 고민 리포트 하나를 연다. 이미 열려 있으면 코드를 쓰지 않는다.
  * 쓰면 그 코드는 끝 (다시 넣어도 안 된다). 기록은 kind 'free', 금액 0.
  * detail: 못 쓴 까닭을 나눠 알려 줄지 (횟수 제한이 제대로 걸린 요청일 때만 true로 부른다).
+ *
+ * 'PASS-' 코드는 전체 묶음(고민 4개 · 그해 신년운세 · 카드와 웹툰)을 연다. 기록은 kind 'all', 금액 0 — 매출·결제 이벤트·할인 코드 셈에 들지 않는다.
+ * 이미 산 것이 있어도 나머지가 열리고, 전부 열려 있을 때만 코드를 아껴 둔다. 쓴 코드는 pay_coupons의 used_item = 'all'로 센다.
  */
-export async function useCoupon(store: Store, body: { code?: unknown; coupon?: unknown; item?: unknown; target?: unknown }, now: number, detail = true): Promise<ApiResult> {
+export async function useCoupon(store: Store, body: { code?: unknown; coupon?: unknown; item?: unknown; target?: unknown; year?: unknown }, now: number, detail = true): Promise<ApiResult> {
   const own = typeof body.code === 'string' ? normalizeCode(body.code) : null;
   if (!own || !(await store.hasAccount(own))) return { ok: false, reason: 'unknown' };
   const coupon = typeof body.coupon === 'string' ? normalizeCoupon(body.coupon) : null;
   if (!coupon) return { ok: false, reason: 'coupon' };
-  const item = typeof body.item === 'string' && COUPON_ITEMS.has(body.item) ? (body.item as Purchase['item']) : null;
   const target = typeof body.target === 'string' && /^[0-9a-z]{1,40}$/.test(body.target) ? shortTarget(body.target) : null;
+  if (isPass(coupon)) return usePass(store, own, coupon, target, body.year, now, detail);
+  const item = typeof body.item === 'string' && COUPON_ITEMS.has(body.item) ? (body.item as Purchase['item']) : null;
   if (!item || !target) return { ok: false, reason: 'bad' };
   const code = await resolve(store, own);
   // 이미 열린 리포트면 코드를 아껴 둔다
@@ -400,6 +406,31 @@ export async function useCoupon(store: Store, body: { code?: unknown; coupon?: u
   }
   try {
     await store.addPurchase(code, { kind: 'free', item, target, amount: 0, at: now });
+  } catch (e) {
+    await store.releaseCoupon(hash);
+    throw e;
+  }
+  return { ok: true, code };
+}
+
+/** 못 쓴 까닭 — '이미 쓴 코드' · '기간이 지난 코드'는 횟수 제한이 걸린 요청에만 알려 준다 (useCoupon과 같은 규칙) */
+async function couponWhy(store: Store, hash: string, now: number, detail: boolean): Promise<ApiResult> {
+  const why = detail ? await store.couponState?.(hash, now).catch(() => undefined) : undefined;
+  return { ok: false, reason: why === 'used' ? 'coupon_used' : why === 'expired' ? 'coupon_expired' : 'coupon' };
+}
+
+/** 전체 묶음 코드 — year: 화면이 보고 있는 신년운세의 해 (지금 파는 해만 받는다) */
+async function usePass(store: Store, own: string, coupon: string, target: string | null, rawYear: unknown, now: number, detail: boolean): Promise<ApiResult> {
+  const year = Number(rawYear);
+  if (!target || !seasonYearsAt(now).includes(year)) return { ok: false, reason: 'bad' };
+  const code = await resolve(store, own);
+  const e = entOf(await store.purchases(code), target, { year, title: '' });
+  // 고민 4개 · 그해 신년운세 · 카드가 모두 열려 있으면 코드를 아껴 둔다
+  if (e.all && isOpen(e, 'year') && e.cards) return { ok: false, reason: 'owned' };
+  const hash = await couponHash(coupon);
+  if (!(await store.takeCoupon(hash, now, { code, item: 'all' }))) return couponWhy(store, hash, now, detail);
+  try {
+    await store.addPurchase(code, { kind: 'all', item: 'career', target, amount: 0, at: now, year });
   } catch (e) {
     await store.releaseCoupon(hash);
     throw e;

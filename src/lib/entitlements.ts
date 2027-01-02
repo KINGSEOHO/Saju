@@ -134,7 +134,8 @@ export function entOf(list: Purchase[], saju: string, season: SeasonKey = DEFAUL
     if (refundedAll(p)) continue;
     const [s, pk] = shortTarget(p.target).split('>');
     // 돈을 낸 기록(돌려준 돈을 빼고도 남은 것)이 이 사주의 것이면 카드도 열린다 — 궁합·재회는 '내 사주>상대'
-    if (netOf(p) > 0 && s === me) e.cards = true;
+    // 전체 묶음 코드로 연 기록(묶음, 0원)도 카드를 함께 연다
+    if ((netOf(p) > 0 || (p.kind === 'all' && p.amount === 0)) && s === me) e.cards = true;
     if (p.item === 'cards') continue;
     if (p.item === 'match') {
       if (s === me && pk) e.partners.push(pk);

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PRICES, PROMO, promoPrice } from '../src/config/plans.ts';
-import { entOf, isOpen, shortTarget, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
+import { entOf, isOpen, overpaid, shortTarget, type Purchase, type SeasonKey } from '../src/lib/entitlements.ts';
 import {
   claimGift,
   cleanPurchase,
@@ -474,6 +474,74 @@ describe('결제 확인 — 중간에 멈추거나 늦게 와도 돈과 기록�
     const prep = await prepare(store, { code: a, purchase: one('career'), season: Y27 }, NOW);
     g.paid.set(prep.paymentId as string, { status: 'PAID', total: 3900, currency: 'KRW', paidAt: NOW + 60_000 });
     expect(await confirm(store, g.gw, prep.paymentId, NOW + 24 * 3600_000)).toMatchObject({ ok: true });
+  });
+});
+
+describe('전체 묶음 코드(PASS-) — 한 번 쓰면 끝, 고민 4개 · 그해 신년운세 · 카드가 열린다', () => {
+  const EXP = Date.UTC(2027, 1, 28, 15, 0); // 2/28 24:00 KST
+  const cards = (): Purchase => ({ kind: 'cards', item: 'cards', target: S, amount: PRICES.cards, at: 0 });
+  async function setup() {
+    const m = memStore();
+    const code = await newAccount(m.store);
+    m.coupons.set(await couponHash('PASS-AB2C-3DEF'), { expires: EXP, used: false });
+    return { ...m, code };
+  }
+
+  it('쓰면 0원짜리 묶음 기록이 남고, 묶음 · 고민 하나 · 신년운세 · 카드가 모두 이미 열린 것으로 보인다', async () => {
+    const { store, code } = await setup();
+    expect(normalizeCoupon('pass ab2c-3def')).toBe('PASS-AB2C-3DEF');
+    expect(await useCoupon(store, { code, coupon: 'pass-ab2c-3def', target: S, year: 2027 }, NOW)).toEqual({ ok: true, code });
+    expect((await listPurchases(store, code)).purchases).toEqual([{ kind: 'all', item: 'career', target: shortTarget(S), amount: 0, at: NOW, year: 2027 }]);
+    for (const p of [allOf(), one('love'), one('year', PRICES.year), cards()]) expect(await prepare(store, { code, purchase: p, season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    // 같은 코드는 다른 계정도 다시 못 쓴다
+    const other = await newAccount(store);
+    expect(await useCoupon(store, { code: other, coupon: 'PASS-AB2C-3DEF', target: 'zzz', year: 2027 }, NOW)).toEqual({ ok: false, reason: 'coupon_used' });
+  });
+
+  it('이미 하나를 산 사람이 넣어도 나머지가 열리고, 전부 열려 있으면 코드를 쓰지 않는다', async () => {
+    const { store, code, coupons } = await setup();
+    const g = fakeGateway();
+    await buy(store, g, code, one('career'));
+    expect(await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEF', target: S, year: 2027 }, NOW)).toEqual({ ok: true, code });
+    expect(await prepare(store, { code, purchase: one('money'), season: Y27 }, NOW)).toMatchObject({ ok: false, reason: 'owned' });
+    // 전부 열린 계정에 두 번째 코드를 넣으면 아껴 둔다
+    coupons.set(await couponHash('PASS-ZZZZ-ZZZZ'), { expires: EXP, used: false });
+    expect(await useCoupon(store, { code, coupon: 'PASS-ZZZZ-ZZZZ', target: S, year: 2027 }, NOW)).toEqual({ ok: false, reason: 'owned' });
+    expect(coupons.get(await couponHash('PASS-ZZZZ-ZZZZ'))!.used).toBe(false);
+  });
+
+  it('기간이 지났거나, 없는 코드거나, 파는 해가 아니면 열지 않는다', async () => {
+    const { store, code } = await setup();
+    expect(await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEF', target: S, year: 2027 }, EXP + 1)).toMatchObject({ ok: false });
+    expect(await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEG', target: S, year: 2027 }, NOW)).toEqual({ ok: false, reason: 'coupon' });
+    expect(await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEF', target: S, year: 2031 }, NOW)).toEqual({ ok: false, reason: 'bad' });
+    expect(await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEF', target: S }, NOW)).toEqual({ ok: false, reason: 'bad' });
+    expect((await listPurchases(store, code)).purchases).toEqual([]);
+  });
+
+  it('고민 하나짜리 코드(FREE-)를 PASS-로 바꿔 넣어도 묶음이 열리지 않는다', async () => {
+    const { store, code, coupons } = await setup();
+    coupons.set(await couponHash('FREE-QQQQ-QQQQ'), { expires: EXP, used: false });
+    expect(await useCoupon(store, { code, coupon: 'PASS-QQQQ-QQQQ', target: S, year: 2027 }, NOW)).toEqual({ ok: false, reason: 'coupon' });
+  });
+
+  it('코드로 연 사람은 결제 이벤트 선물을 받지 못하고, 할인 코드를 쓴 것으로도 세지 않는다', async () => {
+    const m = await setup();
+    m.gifts.push({ code: 'FREE-AAAA-BBBB' });
+    await useCoupon(m.store, { code: m.code, coupon: 'PASS-AB2C-3DEF', target: S, year: 2027 }, NOW);
+    expect(await claimGift(m.store, { code: m.code })).toEqual({ ok: false, reason: 'nopay' });
+    const list = (await listPurchases(m.store, m.code)).purchases as StoredPurchase[];
+    expect(list.some((p) => p.promo)).toBe(false);
+    expect(list.reduce((n, p) => n + p.amount, 0)).toBe(0);
+  });
+
+  it('코드를 합칠 때 돈 낸 결제를 겹친 결제로 보고 돌려주지 않는다 (먼저 산 것이 있고 나중에 코드를 넣은 경우)', async () => {
+    const { store, code } = await setup();
+    const g = fakeGateway();
+    await buy(store, g, code, one('career'));
+    await useCoupon(store, { code, coupon: 'PASS-AB2C-3DEF', target: S, year: 2027 }, NOW + 1000);
+    const list = (await listPurchases(store, code)).purchases as StoredPurchase[];
+    expect(overpaid(list)).toEqual([0, 0]);
   });
 });
 

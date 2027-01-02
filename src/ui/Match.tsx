@@ -419,6 +419,7 @@ function usePartnerLock(a: SajuAnalysis, b: SajuAnalysis) {
     fresh: u.ent.first,
     onTake: (o: Parameters<typeof u.buy>[0], buyer?: Buyer) => u.buy(o, null, pk, buyer),
     onRedeem: u.redeem,
+    onPass: u.pass,
   };
 }
 
