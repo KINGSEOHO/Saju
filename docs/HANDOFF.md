@@ -4,6 +4,11 @@
 실명·사업자 정보·비밀값·손님의 구매 코드는 여기에 적지 않아요 (저장소가 공개예요).
 
 
+## 2027-01-02 전체 묶음 코드 (PASS-)
+
+- `useCoupon`이 `PASS-` 코드를 받으면 0원짜리 묶음 기록(`kind: 'all'`, `amount: 0`)을 남겨요. 협찬용 25개를 `pay_coupons`에 해시로 넣었어요(기한 2027-02-28 24:00 KST, 원문은 어디에도 남기지 않음).
+- 쓴 수: `select count(*) from pay_coupons where used_item = 'all'`.
+
 ## 2027-01-02 MG50을 전체 묶음 전용으로
 
 - `withPromo`·`checkPurchase`가 묶음(`kind: 'all'`)에만 반값을 줘요. 사이트와 결제 함수를 함께 올렸어요. 예고 기간 없이 바로(사용자 결정).
